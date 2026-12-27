@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePortfolio } from "@/lib/store";
-import { GOAL_METRIC_LABEL, MAX_GOALS, addMonths, buildAlerts, currentMonth, goalProgress, investingSummary, isEmptyPortfolio, monthlyFlow, monthsBetween, savingsTotal, trendSeries, type AlertItem } from "@/lib/calc";
+import { GOAL_METRIC_LABEL, MAX_GOALS, buildAlerts, currentMonth, goalTrack, homeTrack, investingSummary, isEmptyPortfolio, monthsBetween, savingsTotal, trendSeries, type AlertItem, type GoalKind, type Track } from "@/lib/calc";
+import { OrbitPath, StatusLine, toneClass, trackStatus } from "@/components/Orbit";
 import { manwon, pct, ymLong } from "@/lib/format";
 import { GrowthLineChart } from "@/components/charts/TrendChart";
 import { Delta } from "@/components/ui";
@@ -143,6 +144,10 @@ function todoText(a: AlertItem): { title: string; sub: string; action: string } 
     const d = a.remain.startsWith("D-") ? `${a.remain.slice(2)}일 남았어요` : a.remain;
     return { title: `${a.title} 준비하기`, sub: d, action: "보기" };
   }
+  if (a.id === "home") {
+    const late = a.remain.endsWith("개월 지연") ? `지금 속도면 ${a.remain.replace(" 지연", "")} 늦어요` : a.remain;
+    return { title: "내 집 마련 계획 점검하기", sub: late, action: "보기" };
+  }
   if (a.id === "emergency") {
     const left = a.remain.replace(" 부족", "");
     return { title: `비상금 ${left}원 더 모으기`, sub: a.progress !== null ? `목표의 ${pct(a.progress * 100, 0)}를 모았어요` : a.remain, action: "보기" };
@@ -150,14 +155,25 @@ function todoText(a: AlertItem): { title: string; sub: string; action: string } 
   return { title: a.title, sub: a.remain, action: "보기" };
 }
 
-/** 목표까지의 궤도: 목표 금액 중 얼마나 왔는지 + 지금 적립 속도로 언제 도착하는지 */
+/** 목표까지의 궤도: 목표 금액 중 얼마나 왔는지 + 제때 도착하려면 / 지금 속도면 */
 function GoalOrbit() {
   const { portfolio: p, fx } = usePortfolio();
-  const goals = (p.goals ?? []).slice(0, MAX_GOALS); // 예전에 더 만들어 둔 목표가 있어도 3개까지만
   const [pick, setPick] = useState(0);
-  const g = goals[Math.min(pick, goals.length - 1)];
+  // 목표 화면과 같은 순서: 첫 목표 → 내 집 마련 → 나머지
+  type Item = { key: string; title: string; basis: string; kind: GoalKind; t: Track };
+  const mine: Item[] = (p.goals ?? []).slice(0, MAX_GOALS).map((g) => ({
+    key: g.id,
+    title: g.title || "이름 없는 목표",
+    basis: g.metric === "custom" ? "직접 입력한 금액 기준" : `${GOAL_METRIC_LABEL[g.metric]} 기준`,
+    kind: g.metric,
+    t: goalTrack(g, p, fx.rate),
+  }));
+  const home = homeTrack(p);
+  const homeItem: Item[] = home ? [{ key: "home", title: "내 집 마련", basis: "대출을 뺀 내 돈 기준", kind: "home", t: home }] : [];
+  const items = [...mine.slice(0, 1), ...homeItem, ...mine.slice(1)];
+  const it = items[Math.min(pick, items.length - 1)];
 
-  if (!g) {
+  if (!it) {
     return (
       <div className="flex flex-col items-start justify-center gap-3 border-t border-line p-5 sm:p-7 lg:border-l lg:border-t-0">
         <p className="font-display text-xl font-bold">목표까지, 어디쯤 왔을까요?</p>
@@ -169,128 +185,56 @@ function GoalOrbit() {
     );
   }
 
-  const s = goalProgress(g, p, fx.rate);
-  const ratio = Math.min(1, Math.max(0, s.ratio));
-  const left = Math.max(0, g.target - s.current);
-  // 지금 속도 = 그 목표에 쌓이는 월 적립액 (직접 입력 목표는 알 수 없음)
-  const flow = monthlyFlow(p);
-  const speed = g.metric === "total" ? flow.total : g.metric === "savings" ? flow.installments + flow.subscription : g.metric === "investing" ? flow.investing : 0;
-  const months = left > 0 && speed > 0 ? Math.ceil(left / speed) : null;
-  const eta = months !== null ? addMonths(currentMonth(), months) : null;
-  const late = eta && g.due ? monthsBetween(g.due, eta) : null;
-
-  let status: React.ReactNode;
-  if (s.done) status = <b className="text-neon-cyan">목표를 달성했어요! 🎉</b>;
-  else if (!eta) status = <span>{g.metric === "custom" ? `${manwon(left)} 남았어요.` : "매달 쌓이는 돈이 없어 도착 시점을 알 수 없어요."}</span>;
-  else {
-    const when = ` 지금 속도라면 ${ymLong(eta)}에 도착해요.`;
-    status =
-      late === null ? (
-        <span>{when.trim()}</span>
-      ) : late > 0 ? (
-        <>
-          <b className="text-neon-amber">궤도보다 {late}개월 늦어요.</b>
-          {when}
-        </>
-      ) : (
-        <>
-          <b className="text-neon-cyan">궤도 위에 있어요.</b>
-          {when}
-        </>
-      );
-  }
+  const t = it.t;
+  const st = trackStatus(t);
 
   return (
     <div className="flex flex-col border-t border-line p-5 sm:p-7 lg:border-l lg:border-t-0">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="font-display text-xl font-bold sm:text-2xl">
-          {g.title || "목표"}까지 <span className="text-accent">{pct(ratio * 100, 0)}</span> 왔어요
+          {it.title}까지 <span className={toneClass(st.tone)}>{pct(t.ratio * 100, 0)}</span> 왔어요
         </p>
-        <p className="text-xs text-fg-2">{g.metric === "custom" ? "직접 입력한 금액 기준" : `${GOAL_METRIC_LABEL[g.metric]} 기준`}</p>
+        <p className="text-xs text-fg-2">{it.basis}</p>
       </div>
-      {goals.length > 1 && (
+      {items.length > 1 && (
         <div className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto" role="tablist" aria-label="목표 고르기">
-          {goals.map((x, i) => (
+          {items.map((x, i) => (
             <button
-              key={x.id}
+              key={x.key}
               role="tab"
-              aria-selected={x.id === g.id}
+              aria-selected={x.key === it.key}
               onClick={() => setPick(i)}
               className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                x.id === g.id ? "bg-accent/20 text-fg" : "border border-line text-fg-2 hover:text-fg"
+                x.key === it.key ? "bg-accent/20 text-fg" : "border border-line text-fg-2 hover:text-fg"
               }`}
             >
-              {x.title || "이름 없는 목표"}
+              {x.title}
             </button>
           ))}
         </div>
       )}
 
-      <OrbitPath ratio={ratio} />
+      <OrbitPath ratio={t.ratio} tone={st.tone} kind={it.kind} />
 
       <div className="flex items-end justify-between gap-4">
         <div>
           <p className="text-sm text-fg-2">지금</p>
-          <p className="num text-lg">{manwon(s.current)}</p>
+          <p className="num text-lg">{manwon(t.current)}</p>
         </div>
         <div className="text-right">
-          <p className="text-sm text-fg-2">{g.due ? `${ymLong(g.due)} 목표` : "목표"}</p>
-          <p className="num text-lg">{manwon(g.target)}</p>
+          <p className="text-sm text-fg-2">{t.due ? `${ymLong(t.due)} 목표` : "목표"}</p>
+          <p className="num text-lg">{manwon(t.target)}</p>
         </div>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
-        <p className="min-w-0 flex-1 basis-60 text-sm text-fg-2">{status}</p>
-        <Link href="/goals" className="btn-primary shrink-0 px-5">
-          목표 조정하기
+        <div className="min-w-0 flex-1 basis-60">
+          <StatusLine t={t} />
+        </div>
+        <Link href={it.key === "home" ? "/home" : "/goals"} className="btn-primary shrink-0 px-5">
+          {it.key === "home" ? "계획 조정하기" : "목표 보기"}
         </Link>
       </div>
     </div>
-  );
-}
-
-/** 원호 궤도: 지나온 길은 실선, 남은 길은 점선, 끝에 목표 깃발 */
-function OrbitPath({ ratio }: { ratio: number }) {
-  // 원 (cx, cy, R) 위의 호. 각도에 비례해 길이가 늘어서 진행률을 그대로 각도로 씀
-  const cx = 300,
-    cy = 510,
-    R = 430;
-  const a0 = (127 * Math.PI) / 180;
-  const a1 = (56 * Math.PI) / 180;
-  const at = (t: number) => {
-    const a = a0 + (a1 - a0) * t;
-    return [cx + R * Math.cos(a), cy - R * Math.sin(a)] as const;
-  };
-  const arc = (from: number, to: number) => {
-    const [x0, y0] = at(from);
-    const [x1, y1] = at(to);
-    return `M${x0.toFixed(1)},${y0.toFixed(1)} A${R},${R} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)}`;
-  };
-  const t = Math.max(0.02, ratio);
-  const [sx, sy] = at(0);
-  const [px, py] = at(t);
-  const [hx, hy] = at(1);
-
-  return (
-    <svg viewBox="0 0 600 200" className="my-2 w-full" role="img" aria-label={`목표까지 ${Math.round(ratio * 100)}% 진행`}>
-      {[
-        [130, 40],
-        [300, 20],
-        [400, 100],
-        [250, 140],
-        [470, 130],
-        [520, 50],
-      ].map(([x, y]) => (
-        <circle key={`${x}-${y}`} cx={x} cy={y} r={1.6} fill="var(--muted)" opacity={0.6} />
-      ))}
-      {t < 1 && <path d={arc(t, 1)} fill="none" stroke="var(--muted)" strokeWidth={3} strokeDasharray="2 9" strokeLinecap="round" opacity={0.7} />}
-      <path d={arc(0, t)} fill="none" stroke="var(--accent)" strokeWidth={5} strokeLinecap="round" />
-      <circle cx={sx} cy={sy} r={7} fill="var(--accent)" />
-      <circle cx={px} cy={py} r={15} fill="var(--accent)" opacity={0.18} />
-      <circle cx={px} cy={py} r={9} fill="#fff" />
-      <circle cx={hx} cy={hy} r={38} fill="var(--c-safe)" />
-      <rect x={hx - 11} y={hy - 18} width={3.5} height={36} rx={1.5} fill="#f2f0ff" />
-      <path d={`M${hx - 8},${hy - 18} H${hx + 16} L${hx + 9},${hy - 10} L${hx + 16},${hy - 2} H${hx - 8} Z`} fill="#f2f0ff" />
-    </svg>
   );
 }

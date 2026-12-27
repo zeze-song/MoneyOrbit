@@ -370,8 +370,13 @@ export const GOAL_METRIC_LABEL: Record<GoalMetric, string> = {
   custom: "직접 입력",
 };
 
-/** 목표는 최대 3개까지 */
-export const MAX_GOALS = 3;
+/** 목표는 내 집 마련까지 합쳐 최대 4개 */
+export const MAX_GOALS = 4;
+
+/** 지금 목표 개수: 직접 만든 목표 + 내 집 마련 계획(있으면 1개) */
+export function goalCount(p: Portfolio) {
+  return (p.goals ?? []).length + (p.home.targetPrice ? 1 : 0);
+}
 
 export function goalProgress(g: Goal, p: Portfolio, fx: number, today = new Date()) {
   const current =
@@ -379,6 +384,59 @@ export function goalProgress(g: Goal, p: Portfolio, fx: number, today = new Date
   const ratio = g.target > 0 ? current / g.target : 0;
   const remainMonths = g.due ? monthsBetween(currentMonth(today), g.due) : null;
   return { current, ratio, done: g.target > 0 && current >= g.target, remainMonths };
+}
+
+// ── 목표 궤도: 지금 어디쯤 · 제때 도착하려면 매달 얼마 · 지금 속도면 언제 ──
+
+export type GoalKind = "total" | "savings" | "investing" | "custom" | "home";
+export type Track = {
+  current: number;
+  target: number;
+  ratio: number; // 0~1
+  left: number; // 남은 금액
+  due: string; // 목표 월 YYYY-MM, 없으면 ""
+  need: number | null; // 제때 도착하려면 필요한 월 금액
+  eta: string | null; // 지금 속도로 도착하는 달
+  late: number | null; // 목표 월보다 몇 개월 늦는지 (음수 = 여유)
+  speedKnown: boolean; // 월 적립 속도를 알 수 있는지 (직접 입력 목표는 모름)
+  done: boolean;
+};
+
+function track(current: number, target: number, due: string, speed: number | null, today: Date): Track {
+  const now = currentMonth(today);
+  const left = Math.max(0, target - current);
+  const done = target > 0 && left === 0;
+  const monthsLeft = due ? monthsBetween(now, due) : null;
+  const need = !done && monthsLeft !== null && monthsLeft > 0 ? Math.ceil(left / monthsLeft) : null;
+  const eta = !done && speed && speed > 0 ? addMonths(now, Math.ceil(left / speed)) : null;
+  return {
+    current,
+    target,
+    ratio: target > 0 ? Math.min(1, current / target) : 0,
+    left,
+    due,
+    need,
+    eta,
+    late: eta && due ? monthsBetween(due, eta) : null,
+    speedKnown: speed !== null,
+    done,
+  };
+}
+
+/** 내가 정한 목표의 궤도. 속도 = 그 목표에 쌓이는 월 적립액 */
+export function goalTrack(g: Goal, p: Portfolio, fx: number, today = new Date()): Track {
+  const s = goalProgress(g, p, fx, today);
+  const f = monthlyFlow(p);
+  const speed = g.metric === "total" ? f.total : g.metric === "savings" ? f.installments + f.subscription : g.metric === "investing" ? f.investing : null;
+  return track(s.current, g.target, g.due, speed, today);
+}
+
+/** 내 집 마련 궤도: 대출을 뺀 내 돈 기준 (모은 시드 / 시드 + 부족분) */
+export function homeTrack(p: Portfolio, today = new Date()): Track | null {
+  if (!p.home.targetPrice) return null;
+  const seed = homeSeed(p);
+  const sim = simulateLoan({ type: p.home.type, price: p.home.targetPrice, seed: seed.total, monthlySaving: seed.monthly, ...p.home.loan }, currentMonth(today));
+  return track(seed.total, seed.total + sim.gap, p.home.targetDate, seed.monthly, today);
 }
 
 // ── 알림 / 다가오는 일정 ─────────────────────

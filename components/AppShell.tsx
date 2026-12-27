@@ -7,9 +7,10 @@ import { PortfolioProvider, usePortfolio } from "@/lib/store";
 import type { SessionUser } from "@/lib/session";
 import { SyncBanner, SyncMenu } from "./SyncStatus";
 import { Dropdown } from "./Dropdown";
-import { buildAlerts } from "@/lib/calc";
+import { buildAlerts, goalCount } from "@/lib/calc";
+import { PAGE_ACTIONS_ID } from "./PageActions";
 import { SpaceBackdrop } from "./SpaceBackdrop";
-import { IconBell, IconCalendar, IconChart, IconChevron, IconDashboard, IconDots, IconDownload, IconEdit, IconHouse, IconLogout, IconPiggy, IconReceipt, IconTarget } from "./icons";
+import { IconBell, IconCalendar, IconChart, IconDashboard, IconDots, IconDownload, IconEdit, IconHouse, IconLogout, IconPiggy, IconReceipt, IconTarget } from "./icons";
 
 type NavItem = { href: string; label: string; icon: React.ReactNode; group: "MAIN" | "DATA" | "MY PAGE" };
 
@@ -31,11 +32,9 @@ const TABS = [
   { href: "/", label: "홈", icon: <IconDashboard className="size-5" /> },
   { href: "/savings", label: "저축", icon: <IconPiggy className="size-5" /> },
   { href: "/investing", label: "투자", icon: <IconChart className="size-5" /> },
-  { href: "/home", label: "내 집", icon: <IconHouse className="size-5" /> },
   { href: "/goals", label: "목표", icon: <IconTarget className="size-5" /> },
 ];
 
-const groupOf = (path: string) => NAV.find((n) => n.href === path)?.group ?? "MAIN";
 
 export default function AppShell({ user, demo = false, children }: { user: SessionUser; demo?: boolean; children: React.ReactNode }) {
   return (
@@ -53,6 +52,19 @@ function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => setOpen(false), [pathname]);
 
   const current = NAV.find((n) => n.href === pathname) ?? NAV[0];
+  const { portfolio } = usePortfolio();
+  const goals = goalCount(portfolio);
+  // 화면 제목: 대시보드·목표·고정지출은 문장으로
+  const pageTitle =
+    pathname === "/"
+      ? `${new Date().getMonth() + 1}월, 내 돈은 어디쯤 왔을까요?`
+      : pathname === "/goals"
+        ? goals
+          ? `${goals}개의 목표로 가는 중이에요`
+          : "내 목표"
+        : pathname === "/expenses"
+          ? "매달 나가는 돈"
+          : current.label;
 
   return (
     <>
@@ -111,11 +123,10 @@ function Shell({ children }: { children: React.ReactNode }) {
           <main className="flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-14">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
               <h1 className="font-display text-gradient text-xl font-bold sm:text-2xl" suppressHydrationWarning>
-                {pathname === "/" ? `${new Date().getMonth() + 1}월, 내 돈은 어디쯤 왔을까요?` : current.label}
+                {pageTitle}
               </h1>
-              <p className="flex items-center gap-1 text-xs font-medium text-fg-2">
-                {groupOf(pathname)} <IconChevron className="size-3 text-muted" /> <span className="text-fg">{current.label}</span>
-              </p>
+              {/* 화면별 버튼 자리 (PageActions) */}
+              <div id={PAGE_ACTIONS_ID} className="flex items-center gap-2" />
             </div>
             <SyncBanner />
             {hydrated ? children : <div className="h-[70vh] animate-pulse rounded-xl bg-white/[0.04]" />}
@@ -123,7 +134,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line bg-[#05061a]/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-[#05061a]/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
           aria-label="하단 메뉴"
         >
           {TABS.map((t) => {
