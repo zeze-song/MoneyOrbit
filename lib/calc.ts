@@ -370,6 +370,9 @@ export const GOAL_METRIC_LABEL: Record<GoalMetric, string> = {
   custom: "직접 입력",
 };
 
+/** 목표는 최대 3개까지 */
+export const MAX_GOALS = 3;
+
 export function goalProgress(g: Goal, p: Portfolio, fx: number, today = new Date()) {
   const current =
     g.metric === "custom" ? g.current : g.metric === "savings" ? savingsTotal(p) : g.metric === "investing" ? investingSummary(p, fx).value : savingsTotal(p) + investingSummary(p, fx).value;
@@ -396,7 +399,7 @@ export function buildAlerts(p: Portfolio, today = new Date()): AlertItem[] {
   const now = currentMonth(today);
 
   if (!p.history.some((h) => h.month === now)) {
-    out.push({ id: "record", title: "이번 달 자산 기록이 아직 없어요", kind: "기록", remain: "이번 달", progress: null, level: "보통", href: "/record?tab=history" });
+    out.push({ id: "record", title: "이번 달 자산 기록이 아직 없어요", kind: "기록", remain: "이번 달", progress: null, level: "보통", href: "/history" });
   }
 
   p.savings.installments.forEach((i) => {

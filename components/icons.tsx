@@ -73,9 +73,30 @@ export const IconDollar = ({ className = "size-4" }: P) => (
     <path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2" />
   </svg>
 );
-export const IconMore = ({ className = "size-4" }: P) => (
+export const IconTarget = ({ className = "size-4" }: P) => (
   <svg {...base} className={className} aria-hidden>
-    <path d="M5 8h14M5 12h14M5 16h14" />
+    <circle cx="12" cy="12" r="8.5" />
+    <circle cx="12" cy="12" r="4.5" />
+    <circle cx="12" cy="12" r=".8" fill="currentColor" />
+  </svg>
+);
+export const IconCalendar = ({ className = "size-4" }: P) => (
+  <svg {...base} className={className} aria-hidden>
+    <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+    <path d="M3.5 10h17M8 3v4M16 3v4" />
+  </svg>
+);
+export const IconReceipt = ({ className = "size-4" }: P) => (
+  <svg {...base} className={className} aria-hidden>
+    <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
+    <path d="M9 8h6M9 12h6M9 16h3" />
+  </svg>
+);
+export const IconDots = ({ className = "size-5" }: P) => (
+  <svg {...base} className={className} aria-hidden>
+    <circle cx="5.5" cy="12" r="1.2" fill="currentColor" />
+    <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+    <circle cx="18.5" cy="12" r="1.2" fill="currentColor" />
   </svg>
 );
 export const IconChevron = ({ className = "size-3.5" }: P) => (

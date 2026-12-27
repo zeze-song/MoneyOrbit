@@ -52,7 +52,7 @@ export default function SavingsPage() {
                   <p className="text-xs text-muted">{i.bank}</p>
                   <p className="truncate font-semibold">{i.name}</p>
                   <p className="num mt-1 text-xl">{manwon(i.balance)}</p>
-                  {i.autoPay && <p className="text-[11px] text-muted">매월 {i.autoPay.day}일 자동 반영</p>}
+                  {i.autoPay && <p className="text-xs text-muted">매월 {i.autoPay.day}일 자동 반영</p>}
                 </div>
               </div>
               <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3 text-xs">

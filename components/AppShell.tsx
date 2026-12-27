@@ -6,11 +6,10 @@ import { useEffect, useMemo, useState } from "react";
 import { PortfolioProvider, usePortfolio } from "@/lib/store";
 import type { SessionUser } from "@/lib/session";
 import { SyncBanner, SyncMenu } from "./SyncStatus";
-import { GoalStrip } from "./GoalStrip";
 import { Dropdown } from "./Dropdown";
 import { buildAlerts } from "@/lib/calc";
 import { SpaceBackdrop } from "./SpaceBackdrop";
-import { IconBell, IconChart, IconChevron, IconDashboard, IconDownload, IconEdit, IconHouse, IconLogout, IconMenu, IconPiggy } from "./icons";
+import { IconBell, IconCalendar, IconChart, IconChevron, IconDashboard, IconDots, IconDownload, IconEdit, IconHouse, IconLogout, IconPiggy, IconReceipt, IconTarget } from "./icons";
 
 type NavItem = { href: string; label: string; icon: React.ReactNode; group: "MAIN" | "DATA" | "MY PAGE" };
 
@@ -19,12 +18,24 @@ export const NAV: NavItem[] = [
   { href: "/savings", label: "저축", icon: <IconPiggy />, group: "MAIN" },
   { href: "/investing", label: "투자", icon: <IconChart />, group: "MAIN" },
   { href: "/home", label: "내 집 마련", icon: <IconHouse />, group: "MAIN" },
-  { href: "/record", label: "월간 기록", icon: <IconEdit />, group: "DATA" },
-  { href: "/record?tab=data", label: "데이터 관리", icon: <IconDownload />, group: "DATA" },
+  { href: "/goals", label: "목표", icon: <IconTarget />, group: "MAIN" },
+  { href: "/expenses", label: "월 고정지출", icon: <IconReceipt />, group: "MAIN" },
+  { href: "/record", label: "내 정보 입력", icon: <IconEdit />, group: "DATA" },
+  { href: "/history", label: "월별 기록", icon: <IconCalendar />, group: "DATA" },
+  { href: "/data", label: "데이터 관리", icon: <IconDownload />, group: "DATA" },
   { href: "/logout", label: "로그아웃", icon: <IconLogout />, group: "MY PAGE" },
 ];
 
-const GROUP_OF: Record<string, string> = { "/": "MAIN", "/savings": "MAIN", "/investing": "MAIN", "/home": "MAIN", "/record": "DATA" };
+// 모바일 하단 탭: 자주 쓰는 화면 + 나머지는 "더보기"(사이드바)
+const TABS = [
+  { href: "/", label: "홈", icon: <IconDashboard className="size-5" /> },
+  { href: "/savings", label: "저축", icon: <IconPiggy className="size-5" /> },
+  { href: "/investing", label: "투자", icon: <IconChart className="size-5" /> },
+  { href: "/home", label: "내 집", icon: <IconHouse className="size-5" /> },
+  { href: "/goals", label: "목표", icon: <IconTarget className="size-5" /> },
+];
+
+const groupOf = (path: string) => NAV.find((n) => n.href === path)?.group ?? "MAIN";
 
 export default function AppShell({ user, demo = false, children }: { user: SessionUser; demo?: boolean; children: React.ReactNode }) {
   return (
@@ -65,7 +76,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <nav className="mt-2 space-y-5 px-3 pb-6" aria-label="주 메뉴">
             {(["MAIN", "DATA", "MY PAGE"] as const).map((g) => (
               <div key={g}>
-                <p className="font-display px-2 pb-1.5 text-[10.5px] font-bold tracking-[0.2em] text-violet/90">{g}</p>
+                <p className="font-display px-2 pb-1.5 text-xs font-bold tracking-[0.2em] text-violet/90">{g}</p>
                 <ul className="space-y-0.5">
                   {NAV.filter((n) => n.group === g).map((n) => {
                     const active = n.href === pathname;
@@ -95,43 +106,69 @@ function Shell({ children }: { children: React.ReactNode }) {
         {open && <button className="fixed inset-0 z-30 bg-black/50 lg:hidden" aria-label="메뉴 닫기" onClick={() => setOpen(false)} />}
 
         <div className="flex min-w-0 flex-1 flex-col lg:pl-56">
-          <TopBar onMenu={() => setOpen((o) => !o)} />
+          <TopBar />
 
-          <main className="flex-1 px-4 pb-14 pt-5 sm:px-6">
+          <main className="flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-14">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-              <h1 className="font-display text-gradient text-2xl font-bold">{current.label}</h1>
+              <h1 className="font-display text-gradient text-xl font-bold sm:text-2xl" suppressHydrationWarning>
+                {pathname === "/" ? `${new Date().getMonth() + 1}월, 내 돈은 어디쯤 왔을까요?` : current.label}
+              </h1>
               <p className="flex items-center gap-1 text-xs font-medium text-fg-2">
-                {GROUP_OF[pathname] ?? "MAIN"} <IconChevron className="size-3 text-muted" /> <span className="text-fg">{current.label}</span>
+                {groupOf(pathname)} <IconChevron className="size-3 text-muted" /> <span className="text-fg">{current.label}</span>
               </p>
             </div>
             <SyncBanner />
             {hydrated ? children : <div className="h-[70vh] animate-pulse rounded-xl bg-white/[0.04]" />}
           </main>
         </div>
+
+        <nav
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line bg-[#05061a]/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+          aria-label="하단 메뉴"
+        >
+          {TABS.map((t) => {
+            const active = t.href === pathname;
+            return (
+              <Link
+                key={t.href}
+                href={t.href}
+                aria-current={active ? "page" : undefined}
+                className={`flex flex-col items-center gap-0.5 py-2 text-xs font-medium ${active ? "text-accent" : "text-fg-2"}`}
+              >
+                {t.icon}
+                {t.label}
+              </Link>
+            );
+          })}
+          <button
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            className={`flex flex-col items-center gap-0.5 py-2 text-xs font-medium ${open || !TABS.some((t) => t.href === pathname) ? "text-accent" : "text-fg-2"}`}
+          >
+            <IconDots />
+            더보기
+          </button>
+        </nav>
       </div>
     </>
   );
 }
 
-function TopBar({ onMenu }: { onMenu: () => void }) {
+function TopBar() {
   const { portfolio, hydrated } = usePortfolio();
   const alerts = useMemo(() => (hydrated ? buildAlerts(portfolio) : []), [portfolio, hydrated]);
   const high = alerts.filter((a) => a.level === "높음").length;
 
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-[#05061a]/60 px-4 backdrop-blur-xl sm:px-6">
-      {/* 데스크톱은 사이드바가 항상 보이므로 메뉴 버튼은 모바일에서만 */}
-      <button onClick={onMenu} className="shrink-0 rounded-md p-1.5 text-fg-2 hover:bg-white/[0.06] hover:text-fg lg:hidden" aria-label="메뉴 열기">
-        <IconMenu />
-      </button>
-      <GoalStrip />
+      {/* 모바일 메뉴는 하단 탭으로 */}
       <div className="ml-auto flex shrink-0 items-center gap-2">
         <Dropdown
           button={(toggle) => (
             <button onClick={toggle} className="relative rounded-md p-1.5 text-fg-2 hover:bg-white/[0.06] hover:text-fg" aria-label={`알림 ${alerts.length}개`}>
               <IconBell />
               {alerts.length > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-neon-pink px-1 text-[10px] font-bold leading-4 text-white">
+                <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold leading-4 text-[#1a0d00]">
                   {alerts.length}
                 </span>
               )}
@@ -163,6 +200,6 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
 }
 
 export function LevelDot({ level }: { level: "높음" | "보통" | "낮음" }) {
-  const c = level === "높음" ? "var(--neon-pink)" : level === "보통" ? "var(--neon-amber)" : "var(--neon-cyan)";
-  return <span className="size-2 shrink-0 rounded-full" style={{ background: c, boxShadow: `0 0 8px ${c}` }} aria-label={`중요도 ${level}`} />;
+  const c = level === "높음" ? "var(--danger)" : level === "보통" ? "var(--neon-amber)" : "var(--muted)";
+  return <span className="size-2 shrink-0 rounded-full" style={{ background: c }} aria-label={`중요도 ${level}`} />;
 }

@@ -17,7 +17,9 @@ const LEGACY_LOCAL = "life-portfolio.v2";
 const LEGACY_KEYS = ["life-portfolio.v1"];
 export const SEED = seed as Portfolio;
 // 데모 둘러보기에서 바꾼 내용은 이 탭에만 (탭을 닫으면 사라짐)
-const DEMO_KEY = "life-portfolio.demo";
+// 데모 데이터 구성이 바뀌면 버전을 올려서, 예전 데모를 보던 탭도 새 데모 데이터로 시작
+const DEMO_KEY = "life-portfolio.demo.v2";
+const OLD_DEMO_KEYS = ["life-portfolio.demo"];
 
 const SAVE_DELAY = 1500;
 const RETRY_EVERY = 30_000;
@@ -61,6 +63,7 @@ export function normalize(p: Portfolio): Portfolio {
   return {
     ...p,
     goals: Array.isArray(p.goals) ? p.goals : [],
+    expenses: Array.isArray(p.expenses) ? p.expenses : [],
     investing: {
       ...p.investing,
       accounts: fixedAccounts,
@@ -298,11 +301,15 @@ export function PortfolioProvider({ user, demo = false, children }: { user: Sess
       m.blocked = true;
       let saved: unknown = null;
       try {
+        OLD_DEMO_KEYS.forEach((k) => sessionStorage.removeItem(k));
         saved = JSON.parse(sessionStorage.getItem(DEMO_KEY) ?? "null");
       } catch {
         /* 손상 → 새 데모 데이터 */
       }
-      setPortfolioFromSource(isPortfolio(saved) ? normalize(saved) : demoPortfolio());
+      const fresh = demoPortfolio();
+      // 저장된 데모에 새로 생긴 항목(예: 월 고정지출)이 없으면 데모 예시로 채움
+      const restored = isPortfolio(saved) ? { ...saved, expenses: Array.isArray(saved.expenses) ? saved.expenses : fresh.expenses } : null;
+      setPortfolioFromSource(restored ? normalize(restored) : fresh);
       setSync({ status: "demo", lastSyncedAt: null, fileId: null, message: null });
       setHydrated(true);
       setInitTried(true);

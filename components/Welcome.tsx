@@ -8,6 +8,7 @@ const STEPS = [
   { n: 2, title: "저축", desc: "적금 · 비상금 · 주택청약", href: "/record?tab=savings" },
   { n: 3, title: "투자 계좌", desc: "IRP · ISA · 연금저축 · CMA와 보유 종목", href: "/record?tab=investing" },
   { n: 4, title: "내 집 목표", desc: "목표 금액과 대출 조건", href: "/home" },
+  { n: 5, title: "목표", desc: "총자산 1억처럼 이루고 싶은 금액", href: "/goals" },
 ];
 
 /** 데이터가 하나도 없을 때의 대시보드 */
@@ -32,7 +33,7 @@ export function Welcome() {
         </div>
       </section>
 
-      <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {STEPS.map((s) => (
           <li key={s.n}>
             <Link href={s.href} className="card card-pad group flex h-full items-start gap-3 transition hover:border-accent/40">

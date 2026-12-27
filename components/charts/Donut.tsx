@@ -44,9 +44,9 @@ export function Donut({ data, centerLabel = "합계", size = 180 }: { data: Slic
           </ResponsiveContainer>
           <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
             <div>
-              <p className="text-[11px] text-muted">{cur ? cur.label : centerLabel}</p>
+              <p className="text-xs text-muted">{cur ? cur.label : centerLabel}</p>
               <p className="num text-lg">{manwon(cur ? cur.value : total)}</p>
-              {cur && <p className="text-[11px] text-fg-2">{pct((cur.value / total) * 100)}</p>}
+              {cur && <p className="text-xs text-fg-2">{pct((cur.value / total) * 100)}</p>}
             </div>
           </div>
         </div>

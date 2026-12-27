@@ -138,3 +138,43 @@ export function InvestTrendChart({ data, height = 240 }: { data: Point[]; height
     </div>
   );
 }
+
+const shortMonth = (ym: string) => {
+  const [y, m] = ym.split("-");
+  return `${y.slice(2)}년 ${Number(m)}월`;
+};
+
+/** 대시보드용 간단한 선 그래프: 총자산(흰색) + 저축(파랑). 눈금은 처음·가운데·끝만 */
+export function GrowthLineChart({ data, height = 220 }: { data: Point[]; height?: number }) {
+  const ticks = data.length > 2 ? [data[0].month, data[Math.floor((data.length - 1) / 2)].month, data[data.length - 1].month] : data.map((d) => d.month);
+  return (
+    <div style={{ height }}>
+      <ResponsiveContainer>
+        <LineChart data={data} margin={{ top: 6, right: 30, bottom: 0, left: 0 }}>
+          <CartesianGrid vertical={false} stroke="var(--line)" />
+          <XAxis dataKey="month" ticks={ticks} tickFormatter={shortMonth} {...axisProps} interval={0} />
+          <YAxis tickFormatter={axisWon} {...axisProps} width={52} tickCount={3} />
+          <Tooltip
+            cursor={{ stroke: "rgba(255,255,255,0.35)", strokeDasharray: "3 3" }}
+            content={({ active, payload }) => {
+              if (!active || !payload?.length) return null;
+              const d = payload[0].payload as Point;
+              return (
+                <TipBox
+                  month={d.month}
+                  live={d.live}
+                  rows={[
+                    { label: "총자산", value: manwon(d.total), color: "var(--text)", bold: true },
+                    { label: "저축", value: manwon(d.savings), color: "var(--c-savings)" },
+                  ]}
+                />
+              );
+            }}
+          />
+          <Line type="monotone" dataKey="total" stroke="var(--text)" strokeWidth={2.5} dot={false} name="총자산" />
+          <Line type="monotone" dataKey="savings" stroke="var(--c-savings)" strokeWidth={2.5} dot={false} name="저축" />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}

@@ -26,7 +26,7 @@ export function PriceFreshness({ className = "" }: { className?: string }) {
     <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ${className}`}>
       <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/[0.04] px-2.5 py-1 text-fg-2">
         <span
-          className={`size-1.5 rounded-full ${quoteStatus.loading ? "animate-pulse bg-neon-amber" : quoteStatus.error ? "bg-up" : "bg-accent shadow-[0_0_6px_var(--accent)]"}`}
+          className={`size-1.5 rounded-full ${quoteStatus.loading ? "animate-pulse bg-neon-amber" : quoteStatus.error ? "bg-danger" : "bg-accent"}`}
           aria-hidden
         />
         시세 · {parts.join(" · ")}

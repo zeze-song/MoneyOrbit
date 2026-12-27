@@ -42,7 +42,7 @@ export function ColumnChart({ data, height = 190 }: { data: BarDatum[]; height?:
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <div className="mt-2 flex flex-wrap justify-end gap-3 text-[11px] text-fg-2">
+      <div className="mt-2 flex flex-wrap justify-end gap-3 text-xs text-fg-2">
         {groups.map(([g, c]) => (
           <span key={g} className="flex items-center gap-1.5">
             <Dot color={c} />

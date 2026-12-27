@@ -19,13 +19,13 @@ const LABEL: Record<SyncStatus, string> = {
 
 const DOT: Record<SyncStatus, string> = {
   loading: "animate-pulse bg-neon-amber",
-  saved: "bg-accent shadow-[0_0_6px_var(--accent)]",
+  saved: "bg-accent",
   pending: "bg-neon-amber",
   saving: "animate-pulse bg-neon-amber",
   offline: "bg-fg-2",
-  error: "bg-up",
-  conflict: "bg-up",
-  reauth: "bg-up",
+  error: "bg-danger",
+  conflict: "bg-danger",
+  reauth: "bg-danger",
   demo: "bg-violet",
 };
 
@@ -53,7 +53,7 @@ export function SyncMenu() {
           </span>
           <span className="hidden text-left sm:block">
             <span className="block max-w-32 truncate text-sm font-bold leading-tight">{user.name}</span>
-            <span className={`block text-[10.5px] leading-tight ${bad ? "text-up" : "text-muted"}`}>{LABEL[sync.status]}</span>
+            <span className={`block text-xs leading-tight ${bad ? "text-danger" : "text-muted"}`}>{LABEL[sync.status]}</span>
           </span>
         </button>
       )}
@@ -133,8 +133,8 @@ export function SyncBanner() {
   if (conflict) {
     const remoteDate = conflict.remote.updatedAt || conflict.remoteTime.slice(0, 10);
     return (
-      <div role="alert" className="mb-4 rounded-xl border border-up/40 bg-up/10 p-4 text-sm">
-        <p className="font-bold text-up">다른 기기에서 드라이브 데이터가 바뀌었어요</p>
+      <div role="alert" className="mb-4 rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm">
+        <p className="font-bold text-danger">다른 기기에서 드라이브 데이터가 바뀌었어요</p>
         <p className="mt-1 leading-relaxed text-fg-2">
           이 기기에도 아직 드라이브에 올리지 않은 변경이 있어요. 어느 쪽을 남길지 골라 주세요. 고르지 않은 쪽은 사라져요. 필요하면 먼저 월간 기록 → JSON
           내보내기로 이 기기 데이터를 백업하세요.

@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { IconMore } from "./icons";
 
 export function Card({
   title,
@@ -17,14 +16,9 @@ export function Card({
   return (
     <section id={id} className={`card card-pad ${className}`}>
       {(title || action) && (
-        <div className="mb-4 flex items-center justify-between gap-3">
-          {title && (
-            <h2 className="card-title flex items-center gap-2">
-              <span className="size-1.5 rounded-full bg-accent shadow-[0_0_8px_2px_var(--accent)]" aria-hidden />
-              {title}
-            </h2>
-          )}
-          {action ?? <IconMore className="size-4 text-muted" />}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          {title && <h2 className="card-title">{title}</h2>}
+          {action}
         </div>
       )}
       {children}

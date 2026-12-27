@@ -103,7 +103,7 @@ export function SymbolSearch({
                     </span>
                     <span className="num w-16 shrink-0 text-xs text-fg-2">{h.code}</span>
                     <span className="min-w-0 flex-1 truncate">{h.name}</span>
-                    <span className="shrink-0 text-[11px] text-muted">{h.kind}</span>
+                    <span className="shrink-0 text-xs text-muted">{h.kind}</span>
                   </button>
                 </li>
               ))}
@@ -111,7 +111,7 @@ export function SymbolSearch({
           ) : (
             !loading && <p className="px-3 py-3 text-xs text-muted">검색 결과가 없어요.</p>
           )}
-          {errors.length > 0 && <p className="border-t border-line px-3 py-2 text-[11px] text-neon-amber">{errors.join(" · ")}</p>}
+          {errors.length > 0 && <p className="border-t border-line px-3 py-2 text-xs text-neon-amber">{errors.join(" · ")}</p>}
         </div>
       )}
     </div>

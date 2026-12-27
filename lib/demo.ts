@@ -97,5 +97,15 @@ export function demoPortfolio(now = new Date()): Portfolio {
       { id: "demo-g2", title: "투자 5천", metric: "investing", target: 50_000_000, current: 0, due: ym(shift(now, 18)) },
       { id: "demo-g3", title: "여행 자금", metric: "custom", target: 3_000_000, current: 1_800_000, due: ym(shift(now, 5)) },
     ],
+    expenses: [
+      { id: "demo-e1", name: "월세", category: "주거", amount: 550_000, day: 25 },
+      { id: "demo-e2", name: "관리비", category: "주거", amount: 120_000, day: 25 },
+      { id: "demo-e3", name: "휴대폰 요금", category: "통신", amount: 59_000, day: 15 },
+      { id: "demo-e4", name: "인터넷", category: "통신", amount: 33_000, day: 15 },
+      { id: "demo-e5", name: "실손보험", category: "보험", amount: 42_000, day: 5 },
+      { id: "demo-e6", name: "넷플릭스", category: "구독", amount: 17_000, day: 3 },
+      { id: "demo-e7", name: "유튜브 프리미엄", category: "구독", amount: 14_900, day: 12 },
+      { id: "demo-e8", name: "교통 정기권", category: "교통", amount: 62_000, day: 1 },
+    ],
   };
 }

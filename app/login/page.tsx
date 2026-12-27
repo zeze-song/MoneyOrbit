@@ -34,10 +34,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p className="font-display mt-4 text-2xl font-extrabold tracking-[0.04em]">
             머니<span className="text-gradient">궤도</span>
           </p>
-          <p className="mt-2 text-sm text-fg-2">내 집 마련, 지금 궤도에 있나요?</p>
+          <p className="mt-2 text-sm text-fg-2">내 돈, 지금 궤도 위에 있나요?</p>
         </div>
 
-        <section className="rounded-2xl bg-gradient-to-br from-accent/60 via-violet/30 to-[#ff7ad9]/30 p-[1.5px] shadow-[0_0_60px_-18px_var(--accent)]">
+        <section className="rounded-2xl bg-gradient-to-br from-accent/60 via-violet/30 to-violet/10 p-[1.5px] shadow-[0_0_60px_-18px_var(--accent)]">
           <div className="space-y-5 rounded-[15px] bg-surface-solid/80 p-6 backdrop-blur-xl sm:p-7">
             <div>
               <h1 className="font-display text-lg font-bold">처음이라면 먼저 둘러보세요</h1>
@@ -51,7 +51,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               <p
                 role="alert"
                 className={`rounded-lg border px-3 py-2 text-sm ${
-                  err.tone === "error" ? "border-up/40 bg-up/10 text-up" : "border-neon-amber/40 bg-neon-amber/10 text-neon-amber"
+                  err.tone === "error" ? "border-danger/40 bg-danger/10 text-danger" : "border-neon-amber/40 bg-neon-amber/10 text-neon-amber"
                 }`}
               >
                 {err.text}
@@ -63,7 +63,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               데모 둘러보기
             </a>
 
-            <div className="flex items-center gap-3 text-[11px] text-muted">
+            <div className="flex items-center gap-3 text-xs text-muted">
               <span className="h-px flex-1 bg-line" />
               내 데이터로 시작하기
               <span className="h-px flex-1 bg-line" />
@@ -77,7 +77,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               Google로 계속하기
             </a>
 
-            <ul className="space-y-1 text-[11.5px] leading-relaxed text-muted">
+            <ul className="space-y-1 text-xs leading-relaxed text-muted">
               <li>
                 · 데이터는 내 Google Drive의 <code className="rounded bg-surface-2 px-1">MoneyOrbit.json</code>에 저장돼서 어느 기기에서든 같은 데이터를 볼 수 있어요.
               </li>
@@ -87,7 +87,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </div>
         </section>
 
-        <p className="mt-6 text-center text-[11px] text-muted">로그인 상태는 이 기기에서 30일간 유지돼요.</p>
+        <p className="mt-6 text-center text-xs text-muted">로그인 상태는 이 기기에서 30일간 유지돼요.</p>
       </div>
     </main>
   );

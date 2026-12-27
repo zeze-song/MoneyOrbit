@@ -128,6 +128,16 @@ export type Goal = {
   due: string; // 목표 월 YYYY-MM, 없으면 ""
 };
 
+/** 월 고정지출: 매달 나가는 돈 (월세·통신비·보험·구독 등) */
+export type ExpenseCategory = "주거" | "통신" | "보험" | "구독" | "교통" | "대출" | "기타";
+export type FixedExpense = {
+  id: string;
+  name: string; // 예) 월세, 넷플릭스
+  category: ExpenseCategory;
+  amount: number; // 월 금액(원)
+  day: number; // 매월 결제일, 0이면 미정
+};
+
 export type Portfolio = {
   version: 1;
   updatedAt: string;
@@ -151,4 +161,5 @@ export type Portfolio = {
   home: HomePlan;
   history: Snapshot[];
   goals?: Goal[]; // 목표 기능 이전 파일에는 없음
+  expenses?: FixedExpense[]; // 월 고정지출 기능 이전 파일에는 없음
 };

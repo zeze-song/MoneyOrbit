@@ -3,16 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { usePortfolio } from "@/lib/store";
-import { ACCOUNT_TYPES, GOAL_METRIC_LABEL, applyTrades, currentMonth, currentSnapshot, freshAutoPay, goalProgress, tradeLedger } from "@/lib/calc";
-import { manwon, ymLong } from "@/lib/format";
-import { Card, Progress } from "@/components/ui";
-import type { AccountType, AutoPay, Goal, GoalMetric, Holding, Installment, InvestAccount, Portfolio, Trade } from "@/lib/types";
+import { ACCOUNT_TYPES, applyTrades, freshAutoPay, tradeLedger } from "@/lib/calc";
+import { Card } from "@/components/ui";
+import { Field, Row, uid } from "@/components/fields";
+import type { AccountType, AutoPay, Holding, Installment, InvestAccount, Portfolio, Trade } from "@/lib/types";
 import { AccountBadge } from "@/components/AccountBadge";
 import { applyQuotes, fetchQuotes, guessAssetClass, type SymbolHit } from "@/lib/quotes";
 import { SymbolSearch } from "@/components/SymbolSearch";
 import { PriceFreshness } from "@/components/PriceFreshness";
 
-const uid = (p: string) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 // 한 번에 한 영역만 보여주는 탭. 입력 탭은 각자 저장 버튼으로 그 영역만 저장
 const TABS = [
@@ -20,19 +19,18 @@ const TABS = [
   { id: "savings", label: "저축", desc: "적금 · 비상금 · 청약" },
   { id: "investing", label: "투자", desc: "계좌 · 종목 · 매매" },
   { id: "home", label: "내 집 마련", desc: "목표 · 시드" },
-  { id: "history", label: "월별 기록", desc: "매달 자산 기록" },
-  { id: "data", label: "데이터 관리", desc: "목표 · 백업" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
-type SectionKey = "profile" | "savings" | "investing" | "home";
-const SECTIONS: SectionKey[] = ["profile", "savings", "investing", "home"];
+type SectionKey = TabId;
+const SECTIONS: SectionKey[] = TABS.map((t) => t.id);
 const isSection = (t: TabId): t is SectionKey => (SECTIONS as string[]).includes(t);
-// 예전 링크(/record#investing 등) 호환
-const HASH_TAB: Record<string, TabId> = { investing: "investing", savings: "savings", data: "data", goals: "data", history: "history" };
+// 예전 링크 호환: /record?tab=history · /record#data 등은 따로 떨어진 화면으로
+const MOVED: Record<string, string> = { history: "/history", data: "/data", goals: "/goals" };
+const HASH_TAB: Record<string, TabId> = { investing: "investing", savings: "savings" };
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export default function RecordPage() {
-  const { portfolio, replace, update, saveSnapshot, reset, fx, demo } = usePortfolio();
+  const { portfolio, update } = usePortfolio();
   const router = useRouter();
   const params = useSearchParams();
   const tabParam = params.get("tab");
@@ -40,11 +38,12 @@ export default function RecordPage() {
   const goTab = (id: TabId) => router.replace(`/record?tab=${id}`, { scroll: false });
   useEffect(() => {
     const h = location.hash.slice(1);
-    if (!tabParam && HASH_TAB[h]) router.replace(`/record?tab=${HASH_TAB[h]}`, { scroll: false });
+    const moved = MOVED[tabParam ?? ""] ?? (!tabParam ? MOVED[h] : undefined);
+    if (moved) router.replace(moved);
+    else if (!tabParam && HASH_TAB[h]) router.replace(`/record?tab=${HASH_TAB[h]}`, { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [draft, setDraft] = useState<Portfolio>(portfolio);
-  const [month, setMonth] = useState(currentMonth());
   const [msg, setMsg] = useState("");
   const [quoteMsg, setQuoteMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [loadingQuotes, setLoadingQuotes] = useState(false);
@@ -93,12 +92,10 @@ export default function RecordPage() {
     prevPrices.current = new Map(portfolio.investing.holdings.map((h) => [h.id, h.currentPrice]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fetchedAt]);
-  const fileRef = useRef<HTMLInputElement>(null);
 
-  // 영역별로 저장 안 한 변경이 있는지 (월별 기록·목표는 초안 없이 바로 저장)
+  // 영역별로 저장 안 한 변경이 있는지
   const dirtyOf = (k: SectionKey) => !sameJson(draft[k], portfolio[k]);
   const dirtySections = SECTIONS.filter(dirtyOf);
-  const preview = currentSnapshot(portfolio, fx.rate, month);
 
   // 다른 기기·드라이브에서 바뀐 내용은, 이 화면에서 손대지 않은 영역에만 반영
   const prevPortfolio = useRef(portfolio);
@@ -173,39 +170,6 @@ export default function RecordPage() {
   };
   const revertSection = (k: SectionKey) => setDraft((d) => ({ ...d, [k]: portfolio[k] }));
 
-  /** 월별 기록: 저장된 값으로 이 달 자산을 기록 (저장 안 한 변경은 includeDraft일 때만 먼저 저장) */
-  const recordMonth = (includeDraft: boolean) => {
-    if (includeDraft && dirtySections.length) {
-      const merged = { ...portfolio };
-      for (const k of dirtySections) Object.assign(merged, { [k]: structuredClone(draft[k]) });
-      replace({ ...merged, updatedAt: new Date().toISOString().slice(0, 10) });
-    }
-    saveSnapshot(month);
-    flash(`${ymLong(month)} 기록을 남겼어요`);
-  };
-
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify(portfolio, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `portfolio-${currentMonth()}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
-
-  const importJson = async (file: File) => {
-    try {
-      const data = JSON.parse(await file.text());
-      replace(data);
-      setDraft(data);
-      flash("불러오기 완료");
-    } catch (e) {
-      flash(e instanceof Error ? e.message : "불러오기 실패");
-    }
-  };
-
-  const hist = [...portfolio.history].sort((a, b) => b.month.localeCompare(a.month));
-
   return (
     <div className="space-y-4">
       {/* 탭 */}
@@ -219,12 +183,12 @@ export default function RecordPage() {
               onClick={() => goTab(t.id)}
               aria-current={active ? "page" : undefined}
               className={`relative shrink-0 rounded-xl border px-4 py-2.5 text-left transition ${
-                active ? "border-accent/60 bg-accent/[0.12] shadow-[0_0_20px_-8px_var(--accent)]" : "border-line bg-white/[0.03] hover:border-accent/40 hover:bg-white/[0.06]"
+                active ? "border-accent/60 bg-accent/[0.12]" : "border-line bg-white/[0.03] hover:border-accent/40 hover:bg-white/[0.06]"
               }`}
             >
               <span className={`block text-sm font-bold ${active ? "text-fg" : "text-fg-2"}`}>{t.label}</span>
-              <span className="block text-[11px] text-muted">{t.desc}</span>
-              {unsaved && <span className="absolute right-2 top-2 size-2 rounded-full bg-neon-amber shadow-[0_0_6px_var(--neon-amber)]" aria-label="저장 안 한 변경 있음" />}
+              <span className="block text-xs text-muted">{t.desc}</span>
+              {unsaved && <span className="absolute right-2 top-2 size-2 rounded-full bg-neon-amber" aria-label="저장 안 한 변경 있음" />}
             </button>
           );
         })}
@@ -257,11 +221,6 @@ export default function RecordPage() {
             </button>
           </div>
         </div>
-      )}
-      {!isSection(tab) && msg && (
-        <p className="text-sm text-fg-2" role="status">
-          {msg}
-        </p>
       )}
 
       {tab === "profile" && (
@@ -380,10 +339,10 @@ export default function RecordPage() {
           <button className="btn-primary px-3 py-2 text-xs" onClick={loadQuotes} disabled={loadingQuotes}>
             {loadingQuotes ? "불러오는 중…" : "현재가 지금 불러오기"}
           </button>
-          <p className={`min-w-0 flex-1 text-xs ${quoteMsg ? (quoteMsg.ok ? "text-fg" : "text-neon-amber") : "text-muted"}`} role="status">
+          <PriceFreshness />
+          <p className={`order-last basis-full text-xs sm:order-none sm:basis-0 sm:flex-1 ${quoteMsg ? (quoteMsg.ok ? "text-fg" : "text-neon-amber") : "text-fg-2"}`} role="status">
             {quoteMsg?.text ?? "현재가는 앱을 열면 자동으로 채워져요 (미국: 현재가 · 국내: 최근 거래일 종가). 종목은 아래 검색으로 추가하세요."}
           </p>
-          <PriceFreshness />
         </div>
 
         <div className="space-y-4">
@@ -402,7 +361,7 @@ export default function RecordPage() {
                   <p className="font-bold">{acc.name || "이름 없는 계좌"}</p>
                   <span className="text-xs text-muted">종목 {holdings.length}개</span>
                   <button
-                    className="ml-auto text-xs text-muted hover:text-up"
+                    className="ml-auto text-xs text-muted hover:text-danger"
                     onClick={() => {
                       if (!confirm(`'${acc.name}' 계좌를 삭제할까요?${holdings.length ? ` 안의 종목 ${holdings.length}개도 함께 삭제돼요.` : ""} (저장해야 반영돼요)`)) return;
                       patch((d) => {
@@ -450,7 +409,7 @@ export default function RecordPage() {
                       </button>
                     </div>
                     {holdings.map((h) => (
-                      <Row key={h.id} onRemove={() => patch((d) => ((d.investing.holdings = d.investing.holdings.filter((x) => x.id !== h.id)), d))}>
+                      <Row key={h.id} title={h.ticker ? `${h.name} · ${h.ticker}` : h.name} onRemove={() => patch((d) => ((d.investing.holdings = d.investing.holdings.filter((x) => x.id !== h.id)), d))}>
                         <HoldingFields
                           value={h}
                           accounts={draft.investing.accounts}
@@ -463,7 +422,7 @@ export default function RecordPage() {
                           }
                         />
                         {(acc.type === "IRP" || acc.type === "ISA" || acc.type === "연금저축") && h.market === "US" && (
-                          <p className="mt-2 text-[11px] text-neon-amber">
+                          <p className="mt-2 text-xs text-neon-amber">
                             ⚠ {acc.type} 계좌에서는 해외 상장 종목을 직접 살 수 없어요. 국내 상장 해외 ETF(예: TIGER 미국S&P500)로 등록하세요.
                           </p>
                         )}
@@ -513,260 +472,11 @@ export default function RecordPage() {
       </Card>
       )}
 
-      {tab === "history" && (
-      <div className="space-y-4">
-        <Card title="이 달 자산 기록 남기기">
-          <p className="text-sm leading-relaxed text-fg-2">
-            매달 한 번, 저장된 저축·투자 금액을 기록해 두면 대시보드에 자산 추이 그래프가 그려져요. 같은 달을 다시 기록하면 덮어써요.
-          </p>
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2 text-sm">
-              <span className="text-fg-2">기록 월</span>
-              <input type="month" className="input w-auto" value={month} onChange={(e) => setMonth(e.target.value)} />
-            </label>
-            <p className="text-sm text-fg-2">
-              저축 <span className="num text-fg">{manwon(preview.savings)}</span> · 투자 <span className="num text-fg">{manwon(preview.investing)}</span> · 합계{" "}
-              <span className="num font-bold text-fg">{manwon(preview.savings + preview.investing)}</span>
-            </p>
-            <button className="btn-primary ml-auto" onClick={() => recordMonth(false)}>
-              {portfolio.history.some((h) => h.month === month) ? `${ymLong(month)} 덮어쓰기` : `${ymLong(month)} 기록 남기기`}
-            </button>
-          </div>
-          {dirtySections.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-neon-amber/40 bg-neon-amber/10 px-3 py-2 text-xs text-neon-amber">
-              <p className="flex-1">
-                {dirtySections.map(labelOf).join(" · ")} 탭에 저장하지 않은 변경이 있어요. 위 금액은 저장된 값 기준이에요.
-              </p>
-              <button className="btn px-2.5 py-1 text-xs" onClick={() => recordMonth(true)}>
-                모두 저장하고 기록
-              </button>
-            </div>
-          )}
-        </Card>
-
-        <Card title="월별 기록" action={<span className="text-xs text-muted">{hist.length}개월</span>}>
-          {hist.length === 0 ? (
-            <p className="text-sm text-muted">아직 기록이 없어요.</p>
-          ) : (
-            <div className="max-h-80 overflow-y-auto">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-surface text-left text-xs text-muted">
-                  <tr>
-                    <th className="py-2 font-medium">월</th>
-                    <th className="py-2 text-right font-medium">저축</th>
-                    <th className="py-2 text-right font-medium">투자</th>
-                    <th className="py-2 text-right font-medium">합계</th>
-                    <th className="w-10" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {hist.map((h) => (
-                    <tr key={h.month} className="border-t border-line">
-                      <td className="num py-2">{h.month}</td>
-                      <td className="num py-2 text-right font-medium">{manwon(h.savings, { unit: false })}</td>
-                      <td className="num py-2 text-right font-medium">{manwon(h.investing, { unit: false })}</td>
-                      <td className="num py-2 text-right">{manwon(h.savings + h.investing, { unit: false })}</td>
-                      <td className="py-2 text-right">
-                        <button
-                          className="text-xs text-muted hover:text-up"
-                          aria-label={`${h.month} 기록 삭제`}
-                          onClick={() => {
-                            if (!confirm(`${h.month} 기록을 삭제할까요?`)) return;
-                            replace({ ...portfolio, history: portfolio.history.filter((x) => x.month !== h.month) });
-                          }}
-                        >
-                          ✕
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
-      </div>
-      )}
-
-      {tab === "data" && (
-        <Card title="데이터 관리" id="data">
-          <GoalEditor />
-
-          <h3 className="mt-6 border-t border-line pt-5 text-sm font-bold">백업</h3>
-          <p className="mt-1.5 text-sm leading-relaxed text-fg-2">
-            {demo ? "데모 모드라서 드라이브에는 저장하지 않아요. 바꾼 내용은 이 탭을 닫으면 사라져요. " : null}
-            데이터는 로그인한 Google 계정의 드라이브에 <code className="rounded bg-surface-2 px-1">MoneyOrbit.json</code>으로 자동 저장돼요. 같은 계정으로 로그인하면 어느
-            기기에서든 같은 데이터를 볼 수 있어요. JSON 내보내기로 따로 백업해 둘 수도 있어요.
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button className="btn" onClick={exportJson}>
-              JSON 내보내기
-            </button>
-            <button className="btn" onClick={() => fileRef.current?.click()}>
-              JSON 불러오기
-            </button>
-            <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
-            <button
-              className="btn text-up"
-              onClick={() => {
-                const msg = demo
-                  ? "데모 데이터를 처음 상태로 되돌릴까요?"
-                  : "입력한 모든 데이터와 월별 기록을 지울까요? Google Drive의 파일도 빈 데이터로 바뀌어요. 되돌릴 수 없어요.";
-                if (!confirm(msg)) return;
-                reset().finally(() => location.reload());
-              }}
-            >
-              {demo ? "데모 처음으로" : "전체 초기화"}
-            </button>
-          </div>
-        </Card>
-      )}
     </div>
-  );
-}
-
-// ── 목표 ───────────────────────────────────
-
-const GOAL_METRICS: GoalMetric[] = ["total", "savings", "investing", "custom"];
-
-/** 목표 추가·수정·삭제: 저장 버튼 없이 바로 반영 (상단 바에 진행률 표시) */
-function GoalEditor() {
-  const { portfolio, update, fx } = usePortfolio();
-  const goals = portfolio.goals ?? [];
-  const setGoals = (fn: (g: Goal[]) => Goal[]) => update((p) => ({ ...p, goals: fn(p.goals ?? []) }));
-  const edit = (id: string, patch: Partial<Goal>) => setGoals((gs) => gs.map((g) => (g.id === id ? { ...g, ...patch } : g)));
-  const add = () => setGoals((gs) => [...gs, { id: uid("goal"), title: "", metric: "total", target: 0, current: 0, due: "" }]);
-
-  return (
-    <section id="goals" className="scroll-mt-20">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h3 className="text-sm font-bold">목표</h3>
-          <p className="mt-0.5 text-xs text-muted">상단 바에 진행률이 표시돼요. 바꾸면 바로 저장돼요.</p>
-        </div>
-        <button className="btn shrink-0 px-2.5 py-1 text-xs" onClick={add}>
-          + 목표 추가
-        </button>
-      </div>
-
-      {goals.length === 0 ? (
-        <p className="mt-3 rounded-lg border border-dashed border-line px-3 py-4 text-center text-sm text-muted">
-          아직 목표가 없어요. 예: &ldquo;2027년까지 총자산 1억&rdquo;
-        </p>
-      ) : (
-        <ul className="mt-3 space-y-3">
-          {goals.map((g) => {
-            const s = goalProgress(g, portfolio, fx.rate);
-            return (
-              <li key={g.id} className="rounded-xl border border-line p-3">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="목표 이름" value={g.title} text onChange={(v) => edit(g.id, { title: v })} />
-                  <label className="block">
-                    <span className="label">기준</span>
-                    <select className="input mt-1" value={g.metric} onChange={(e) => edit(g.id, { metric: e.target.value as GoalMetric })}>
-                      {GOAL_METRICS.map((m) => (
-                        <option key={m} value={m}>
-                          {m === "custom" ? "직접 입력" : `${GOAL_METRIC_LABEL[m]} (자동)`}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <Field label="목표 금액" value={g.target} onChange={(v) => edit(g.id, { target: v })} />
-                  {g.metric === "custom" ? (
-                    <Field label="현재 금액" value={g.current} onChange={(v) => edit(g.id, { current: v })} />
-                  ) : (
-                    <Field label="목표 월 (선택)" value={g.due} text type="month" onChange={(v) => edit(g.id, { due: v })} />
-                  )}
-                  {g.metric === "custom" && <Field label="목표 월 (선택)" value={g.due} text type="month" onChange={(v) => edit(g.id, { due: v })} />}
-                </div>
-                <div className="mt-3 flex items-center gap-3">
-                  <Progress value={s.ratio} color={s.done ? "var(--neon-cyan)" : "var(--accent)"} height={6} label={`${g.title || "목표"} 진행률`} />
-                  <span className="num shrink-0 text-xs text-fg-2">
-                    {manwon(s.current)} / {manwon(g.target)} · <b className="text-fg">{Math.round(Math.min(1, s.ratio) * 100)}%</b>
-                  </span>
-                  <button
-                    className="shrink-0 text-xs text-muted hover:text-up"
-                    onClick={() => confirm(`'${g.title || "이름 없는 목표"}' 목표를 삭제할까요?`) && setGoals((gs) => gs.filter((x) => x.id !== g.id))}
-                  >
-                    삭제
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
   );
 }
 
 // ── 입력 부품 ───────────────────────────────
-
-function Row({ title, onRemove, children }: { title?: string; onRemove?: () => void; children: React.ReactNode }) {
-  return (
-    <div className="rounded-xl border border-line p-3">
-      {(title || onRemove) && (
-        <div className="mb-2 flex items-center justify-between">
-          {title && <p className="text-sm font-semibold">{title}</p>}
-          {onRemove && (
-            <button
-              className="ml-auto text-xs text-muted hover:text-up"
-              onClick={() => confirm("삭제할까요? (저장해야 반영돼요)") && onRemove()}
-            >
-              삭제
-            </button>
-          )}
-        </div>
-      )}
-      {children}
-    </div>
-  );
-}
-
-type FieldProps =
-  | { label: string; value: string; text: true; type?: string; onChange: (v: string) => void; decimal?: never }
-  | { label: string; value: number; text?: false; type?: never; decimal?: boolean; onChange: (v: number) => void };
-
-function Field(props: FieldProps) {
-  const { label } = props;
-  if (props.text) {
-    return (
-      <label className="block">
-        <span className="label">{label}</span>
-        <input className="input mt-1" type={props.type ?? "text"} value={props.value} onChange={(e) => props.onChange(e.target.value)} />
-      </label>
-    );
-  }
-  return <NumberField label={label} value={props.value} decimal={props.decimal} onChange={props.onChange} />;
-}
-
-/** 금액 입력: 천 단위 콤마 표시, 숫자만 저장 */
-function NumberField({ label, value, decimal, onChange }: { label: string; value: number; decimal?: boolean; onChange: (v: number) => void }) {
-  const [focused, setFocused] = useState(false);
-  const [text, setText] = useState("");
-  const display = focused ? text : decimal ? String(value) : value.toLocaleString("ko-KR");
-  return (
-    <label className="block">
-      <span className="label">{label}</span>
-      <input
-        className="input num mt-1 text-right font-medium"
-        inputMode={decimal ? "decimal" : "numeric"}
-        value={display}
-        onFocus={() => {
-          setFocused(true);
-          setText(String(value));
-        }}
-        onBlur={() => setFocused(false)}
-        onChange={(e) => {
-          const raw = e.target.value.replace(/[^\d.]/g, "");
-          setText(raw);
-          const n = decimal ? parseFloat(raw) : parseInt(raw.replace(/\./g, ""), 10);
-          onChange(Number.isFinite(n) ? n : 0);
-        }}
-      />
-    </label>
-  );
-}
 
 function InstallmentFields({ value: v, onChange }: { value: Installment; onChange: (v: Installment) => void }) {
   const set = <K extends keyof Installment>(k: K, x: Installment[K]) => onChange(k === "balance" ? touchAutoPay({ ...v, [k]: x }) : { ...v, [k]: x });
@@ -829,54 +539,67 @@ function HoldingFields({ value: v, accounts, onChange }: { value: Holding; accou
   const set = <K extends keyof Holding>(k: K, x: Holding[K]) => onChange(applyTrades({ ...v, [k]: x }));
   const unit = v.market === "US" ? "USD" : "원";
   const auto = !!v.trades?.length; // 매수·매도 기록이 있으면 수량·평단은 자동 계산
+  // 처음엔 수량·평단만. 직접 입력한 종목(티커 없음)은 이름·코드가 필요하니 펼쳐서 시작
+  const [detail, setDetail] = useState(!v.ticker);
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-10">
-      <Field label="티커/코드" text value={v.ticker} onChange={(x) => set("ticker", x)} />
-      <Field label="이름" text value={v.name} onChange={(x) => set("name", x)} />
-      <label className="block">
-        <span className="label">시장</span>
-        <select className="input mt-1" value={v.market} onChange={(e) => set("market", e.target.value as Holding["market"])}>
-          <option value="US">미국</option>
-          <option value="KR">국내</option>
-        </select>
-      </label>
-      <label className="block">
-        <span className="label">자산군</span>
-        <select className="input mt-1" value={v.assetClass} onChange={(e) => set("assetClass", e.target.value as Holding["assetClass"])}>
-          <option value="growth">성장</option>
-          <option value="dividend">배당</option>
-          <option value="safe">안전</option>
-        </select>
-      </label>
-      {auto ? (
-        <>
-          <ReadOnly label="수량 (자동)" value={fmtQty(v.quantity)} />
-          <ReadOnly label={`평단 (${unit}, 자동)`} value={fmtPrice(v.avgPrice, v.market)} />
-        </>
-      ) : (
-        <>
-          <Field label="수량" decimal value={v.quantity} onChange={(x) => set("quantity", x)} />
-          <Field label={`평단 (${unit})`} decimal value={v.avgPrice} onChange={(x) => set("avgPrice", x)} />
-        </>
-      )}
-      <Field label={`현재가 (${unit})`} decimal value={v.currentPrice} onChange={(x) => set("currentPrice", x)} />
-      <Field label="월 적립 (원)" value={v.monthlyContribution} onChange={(x) => set("monthlyContribution", x)} />
-      <label className="col-span-2 block sm:col-span-4 lg:col-span-2">
-        <span className="label">계좌 (이동)</span>
-        <select className="input mt-1" value={v.accountId} onChange={(e) => set("accountId", e.target.value)}>
-          {accounts
-            .filter((a) => a.type !== "CMA")
-            .map((a) => (
-              <option key={a.id} value={a.id}>
-                [{a.type}] {a.name}
-              </option>
-            ))}
-        </select>
-      </label>
-      <div className="col-span-2 sm:col-span-4 lg:col-span-10">
-        <TradeLog value={v} onChange={onChange} />
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {auto ? (
+          <>
+            <ReadOnly label="수량 (자동)" value={fmtQty(v.quantity)} />
+            <ReadOnly label={`평단 (${unit}, 자동)`} value={fmtPrice(v.avgPrice, v.market)} />
+          </>
+        ) : (
+          <>
+            <Field label="수량" decimal value={v.quantity} onChange={(x) => set("quantity", x)} />
+            <Field label={`평단 (${unit})`} decimal value={v.avgPrice} onChange={(x) => set("avgPrice", x)} />
+          </>
+        )}
+        <div className="col-span-2 flex items-end sm:col-span-1">
+          <button className="btn w-full py-2 text-xs" onClick={() => setDetail((d) => !d)} aria-expanded={detail}>
+            {detail ? "상세 설정 접기 ▲" : "상세 설정 ▼"}
+          </button>
+        </div>
       </div>
+
+      {detail && (
+        <div className="grid grid-cols-2 gap-3 rounded-lg border border-line bg-white/[0.02] p-3 sm:grid-cols-4">
+          <Field label="티커/코드" text value={v.ticker} onChange={(x) => set("ticker", x)} />
+          <Field label="이름" text value={v.name} onChange={(x) => set("name", x)} />
+          <label className="block">
+            <span className="label">시장</span>
+            <select className="input mt-1" value={v.market} onChange={(e) => set("market", e.target.value as Holding["market"])}>
+              <option value="US">미국</option>
+              <option value="KR">국내</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className="label">자산군</span>
+            <select className="input mt-1" value={v.assetClass} onChange={(e) => set("assetClass", e.target.value as Holding["assetClass"])}>
+              <option value="growth">성장</option>
+              <option value="dividend">배당</option>
+              <option value="safe">안전</option>
+            </select>
+          </label>
+          <Field label={`현재가 (${unit})`} decimal value={v.currentPrice} onChange={(x) => set("currentPrice", x)} />
+          <Field label="월 적립 (원)" value={v.monthlyContribution} onChange={(x) => set("monthlyContribution", x)} />
+          <label className="col-span-2 block">
+            <span className="label">계좌 (이동)</span>
+            <select className="input mt-1" value={v.accountId} onChange={(e) => set("accountId", e.target.value)}>
+              {accounts
+                .filter((a) => a.type !== "CMA")
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    [{a.type}] {a.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </div>
+      )}
+
+      <TradeLog value={v} onChange={onChange} />
     </div>
   );
 }
@@ -987,7 +710,7 @@ function TradeLog({ value: v, onChange }: { value: Holding; onChange: (h: Holdin
                     <td className="num py-1.5 text-right">{fmtQty(quantity)}</td>
                     <td className="num py-1.5 text-right">{fmtPrice(avgPrice, v.market)}</td>
                     <td className="py-1.5 text-right">
-                      <button className="text-muted hover:text-up" aria-label={`${t.date} 기록 삭제`} onClick={() => dropTrade(t.id)}>
+                      <button className="text-muted hover:text-danger" aria-label={`${t.date} 기록 삭제`} onClick={() => dropTrade(t.id)}>
                         ✕
                       </button>
                     </td>
@@ -997,7 +720,7 @@ function TradeLog({ value: v, onChange }: { value: Holding; onChange: (h: Holdin
             </table>
           </div>
           {ledger.rows.some((r) => r.oversold) && (
-            <p className="mt-1 text-[11px] text-neon-amber">⚠ 보유 수량보다 많이 판 기록이 있어요. 날짜나 기록 전 보유 수량을 확인하세요.</p>
+            <p className="mt-1 text-xs text-neon-amber">⚠ 보유 수량보다 많이 판 기록이 있어요. 날짜나 기록 전 보유 수량을 확인하세요.</p>
           )}
         </>
       )}
@@ -1024,9 +747,9 @@ function TradeLog({ value: v, onChange }: { value: Holding; onChange: (h: Holdin
               </button>
             )}
           </div>
-          {err && <p className="col-span-2 text-[11px] text-neon-amber sm:col-span-5">{err}</p>}
+          {err && <p className="col-span-2 text-xs text-neon-amber sm:col-span-5">{err}</p>}
           {trades.length === 0 && (
-            <p className="col-span-2 text-[11px] text-muted sm:col-span-5">
+            <p className="col-span-2 text-xs text-muted sm:col-span-5">
               지금 수량 {fmtQty(v.quantity)} · 평단 {fmtPrice(v.avgPrice, v.market)}을 기록 전 보유분으로 두고, 이후 기록으로 수량·평단을 계산해요.
             </p>
           )}

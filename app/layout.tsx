@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "머니궤도", template: "%s · 머니궤도" },
-  description: "내 집 마련, 지금 궤도에 있나요? 저축 · 투자 · 내 집 마련 로드맵을 한눈에",
+  description: "내 돈, 지금 궤도 위에 있나요? 저축 · 투자 · 목표를 한눈에",
   applicationName: "머니궤도",
   robots: { index: false, follow: false },
 };

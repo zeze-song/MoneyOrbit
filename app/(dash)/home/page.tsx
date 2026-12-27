@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { usePortfolio } from "@/lib/store";
 import { currentMonth, homeSeed, monthsBetween, simulateLoan } from "@/lib/calc";
 import { manwon, pct, ymLong } from "@/lib/format";
@@ -176,17 +176,17 @@ export default function HomePage() {
             <Slider label="목표 금액" value={sim.price} min={50_000_000} max={1_500_000_000} step={5_000_000} format={manwon} onChange={(v) => set("price", v)} />
             <Slider label="보유 시드" value={sim.seed} min={0} max={500_000_000} step={1_000_000} format={manwon} onChange={(v) => set("seed", v)} />
             <Slider label="월 시드 적립" value={sim.monthlySaving} min={0} max={5_000_000} step={50_000} format={manwon} onChange={(v) => set("monthlySaving", v)} />
-            <Slider label="대출 금리" value={sim.rate} min={1} max={8} step={0.1} format={(v) => `연 ${v.toFixed(1)}%`} onChange={(v) => set("rate", v)} />
+            <Slider label="대출 금리" value={sim.rate} min={1} max={8} step={0.1} format={(v) => `연 ${v.toFixed(1)}%`} suffix="%" onChange={(v) => set("rate", v)} />
             <Slider label="연 소득 (세전)" value={sim.annualIncome} min={20_000_000} max={200_000_000} step={1_000_000} format={manwon} onChange={(v) => set("annualIncome", v)} />
-            <Slider label="LTV" value={sim.ltv} min={0} max={90} step={5} format={(v) => `${v}%`} onChange={(v) => set("ltv", v)} />
+            <Slider label="LTV" value={sim.ltv} min={0} max={90} step={5} format={(v) => `${v}%`} suffix="%" onChange={(v) => set("ltv", v)} />
             {sim.type === "매매" ? (
               <>
-                <Slider label="DSR 한도" value={sim.dsr} min={20} max={60} step={5} format={(v) => `${v}%`} onChange={(v) => set("dsr", v)} />
-                <Slider label="상환 기간" value={sim.years} min={10} max={50} step={5} format={(v) => `${v}년`} onChange={(v) => set("years", v)} />
+                <Slider label="DSR 한도" value={sim.dsr} min={20} max={60} step={5} format={(v) => `${v}%`} suffix="%" onChange={(v) => set("dsr", v)} />
+                <Slider label="상환 기간" value={sim.years} min={10} max={50} step={5} format={(v) => `${v}년`} suffix="년" onChange={(v) => set("years", v)} />
               </>
             ) : (
               <Slider
-                label="상품 한도 (버팀목 등)"
+                label="상품 한도 (0 = 제한 없음)"
                 value={sim.cap}
                 min={0}
                 max={500_000_000}
@@ -249,7 +249,7 @@ export default function HomePage() {
                     ) : onTrack ? (
                       <span className="text-fg-2">✓ 목표 시점({ymLong(p.home.targetDate)})보다 {targetGapMonths}개월 여유</span>
                     ) : (
-                      <span className="text-up">⚠ 목표 시점보다 {Math.abs(targetGapMonths ?? 0)}개월 늦어요</span>
+                      <span className="text-danger">⚠ 목표 시점보다 {Math.abs(targetGapMonths ?? 0)}개월 늦어요</span>
                     )}
                   </p>
                 )}
@@ -277,15 +277,71 @@ export default function HomePage() {
   );
 }
 
-function Slider({ label, value, min, max, step, format, onChange }: { label: string; value: number; min: number; max: number; step: number; format: (v: number) => string; onChange: (v: number) => void }) {
+/** 슬라이더 + 숫자 직접 입력. 금액은 만원 단위로 입력 */
+function Slider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  format,
+  suffix = "",
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  format: (v: number) => string;
+  suffix?: string;
+  onChange: (v: number) => void;
+}) {
+  const id = useId();
+  const money = max >= 1_000_000;
+  const scale = money ? 10_000 : 1;
+  const unit = money ? "만원" : suffix;
+  const decimal = step < 1;
+  const [text, setText] = useState<string | null>(null); // 입력 중인 글자 (포커스 동안만)
+  const shown = text ?? (decimal ? (value / scale).toFixed(1) : Math.round(value / scale).toLocaleString("ko-KR"));
+
   return (
-    <label className="block">
-      <span className="flex items-baseline justify-between gap-2 text-sm">
-        <span className="text-fg-2">{label}</span>
-        <span className="num">{format(value)}</span>
-      </span>
-      <input type="range" min={min} max={max} step={step} value={Math.min(max, Math.max(min, value))} onChange={(e) => onChange(Number(e.target.value))} className="mt-2" />
-    </label>
+    <div>
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <label htmlFor={id} className="text-fg-2">
+          {label}
+        </label>
+        <span className="flex items-center gap-1.5">
+          <input
+            id={id}
+            className="input num w-28 px-2 py-1 text-right text-sm"
+            inputMode={decimal ? "decimal" : "numeric"}
+            value={shown}
+            onFocus={() => setText(String(decimal ? value / scale : Math.round(value / scale)))}
+            onBlur={() => setText(null)}
+            onChange={(e) => {
+              const raw = e.target.value.replace(/[^\d.]/g, "");
+              setText(raw);
+              const n = parseFloat(raw);
+              // 슬라이더 범위를 넘는 값도 직접 입력은 허용 (음수만 막음)
+              if (Number.isFinite(n)) onChange(Math.max(0, money ? Math.round(n * scale) : n));
+            }}
+          />
+          <span className="w-8 text-xs text-fg-2">{unit}</span>
+        </span>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={Math.min(max, Math.max(min, value))}
+        onChange={(e) => onChange(Number(e.target.value))}
+        aria-label={label}
+        aria-valuetext={format(value)}
+        className="mt-2"
+      />
+    </div>
   );
 }
 
@@ -334,7 +390,7 @@ function Timeline() {
               />
               <span className="num w-16 shrink-0 text-xs text-muted">{it.date.replace("-", ".")}</span>
               <span className={`min-w-0 flex-1 text-sm ${it.done ? "text-muted line-through" : "text-fg"}`}>{it.title}</span>
-              {it.date === p.home.targetDate && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-fg-2">목표</span>}
+              {it.date === p.home.targetDate && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold text-fg-2">목표</span>}
               <button
                 onClick={() => setTimeline((t) => t.filter((x) => x.id !== it.id))}
                 className="text-xs text-muted opacity-0 transition group-hover:opacity-100 focus:opacity-100"

@@ -63,7 +63,7 @@ export default function InvestingPage() {
               aria-selected={filter === t}
               onClick={() => setFilter(t)}
               className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${
-                filter === t ? "bg-accent text-accent-ink shadow-[0_0_14px_-4px_var(--accent)]" : "border border-line bg-white/[0.04] text-fg-2 hover:text-fg"
+                filter === t ? "bg-accent text-accent-ink" : "border border-line bg-white/[0.04] text-fg-2 hover:text-fg"
               }`}
             >
               {t} <span className={filter === t ? "opacity-70" : "text-muted"}>{count}</span>
@@ -124,15 +124,15 @@ export default function InvestingPage() {
               </dl>
               {a.type === "IRP" && s.value > 0 && (
                 <div className="mt-3">
-                  <div className="flex justify-between text-[11px]">
+                  <div className="flex justify-between text-xs">
                     <span className="text-fg-2">위험자산 비중 (한도 70%)</span>
-                    <span className={`num ${irpOver ? "text-up" : "text-fg"}`}>{pct(s.riskyShare * 100, 0)}</span>
+                    <span className={`num ${irpOver ? "text-danger" : "text-fg"}`}>{pct(s.riskyShare * 100, 0)}</span>
                   </div>
                   <div className="relative mt-1">
-                    <Progress value={s.riskyShare} height={6} color={irpOver ? "var(--up)" : "var(--accent)"} label="IRP 위험자산 비중" />
+                    <Progress value={s.riskyShare} height={6} color={irpOver ? "var(--danger)" : "var(--accent)"} label="IRP 위험자산 비중" />
                     <span className="absolute top-0 h-1.5 w-0.5 bg-fg" style={{ left: "70%" }} aria-hidden />
                   </div>
-                  {irpOver && <p className="mt-1 text-[11px] text-up">⚠ 위험자산이 70%를 넘었어요. 안전자산(채권·TDF 등) 비중을 늘려야 해요.</p>}
+                  {irpOver && <p className="mt-1 text-xs text-danger">⚠ 위험자산이 70%를 넘었어요. 안전자산(채권·TDF 등) 비중을 늘려야 해요.</p>}
                 </div>
               )}
             </section>
@@ -174,7 +174,7 @@ export default function InvestingPage() {
               <LimitBar label="ISA 연 납입 한도" value={tax.isa} limit={TAX_LIMITS.isaAnnualCap} note={`남은 한도 ${manwon(Math.max(0, TAX_LIMITS.isaAnnualCap - tax.isa))}`} />
             )}
           </div>
-          <p className="mt-4 text-[11px] leading-relaxed text-muted">
+          <p className="mt-4 text-xs leading-relaxed text-muted">
             공제율은 연 소득(집 시뮬레이터의 연 소득) 5,500만 이하 16.5%, 초과 13.2%로 계산해요. 한도는 2026년 일반 기준이며 세법 개정·소득 요건에 따라 달라질 수 있어요.
           </p>
         </Card>
@@ -232,6 +232,43 @@ export default function InvestingPage() {
         </Card>
       </div>
 
+      {/* 대시보드에서 옮겨 온 계좌별 구성: 계좌 안이 자산군·현금으로 어떻게 나뉘는지 */}
+      {visibleAccounts.some((a) => a.value > 0) && (
+        <Card title="계좌별 자산 구성" action={<span className="text-xs text-fg-2">막대 색 = 자산군 · 파랑 = 예수금·CMA</span>}>
+          <ul className="grid gap-x-6 gap-y-4 md:grid-cols-2">
+            {visibleAccounts
+              .filter((a) => a.value > 0)
+              .map((a) => {
+                const parts = [
+                  ...(["growth", "dividend", "safe"] as AssetClass[]).map((c) => ({
+                    key: c,
+                    label: ASSET_CLASS_LABEL[c],
+                    v: a.rows.filter((r) => r.assetClass === c).reduce((sum, r) => sum + r.value, 0),
+                    color: CLASS_COLOR[c],
+                  })),
+                  { key: "cash", label: "현금", v: a.cash, color: CASH_COLOR },
+                ].filter((x) => x.v > 0);
+                return (
+                  <li key={a.account.id}>
+                    <div className="flex items-center justify-between gap-2 text-sm">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <AccountBadge type={a.account.type} />
+                        <span className="truncate font-semibold">{a.account.name}</span>
+                      </span>
+                      <span className="num shrink-0 text-fg-2">{manwon(a.value)}</span>
+                    </div>
+                    <div className="mt-1.5 flex h-2.5 gap-[2px] overflow-hidden rounded-sm">
+                      {parts.map((x) => (
+                        <div key={x.key} title={`${x.label} ${manwon(x.v)} (${pct((x.v / a.value) * 100, 0)})`} style={{ width: `${(x.v / a.value) * 100}%`, background: x.color }} />
+                      ))}
+                    </div>
+                  </li>
+                );
+              })}
+          </ul>
+        </Card>
+      )}
+
       {filter === "전체" && (
         <Card title="평가액 vs 원금 추이">
           <InvestTrendChart data={series} />
@@ -274,7 +311,7 @@ function LimitBar({ label, value, limit, note }: { label: string; value: number;
       <div className="mt-2">
         <Progress value={ratio} height={8} label={label} />
       </div>
-      <p className="mt-1.5 flex justify-between text-[11px] text-muted">
+      <p className="mt-1.5 flex justify-between text-xs text-muted">
         <span>{note}</span>
         <span className="num">{pct(Math.min(ratio, 1) * 100, 0)}</span>
       </p>
