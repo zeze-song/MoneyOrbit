@@ -14,6 +14,7 @@ const LABEL: Record<SyncStatus, string> = {
   error: "저장 실패",
   conflict: "충돌 확인 필요",
   reauth: "다시 로그인 필요",
+  demo: "데모 · 저장 안 됨",
 };
 
 const DOT: Record<SyncStatus, string> = {
@@ -25,6 +26,7 @@ const DOT: Record<SyncStatus, string> = {
   error: "bg-up",
   conflict: "bg-up",
   reauth: "bg-up",
+  demo: "bg-violet",
 };
 
 function useTick() {
@@ -56,6 +58,20 @@ export function SyncMenu() {
         </button>
       )}
     >
+      {sync.status === "demo" ? (
+        <div className="w-72 p-4 text-sm">
+          <p className="font-bold">데모 둘러보기 중</p>
+          <p className="mt-1 text-xs leading-relaxed text-fg-2">
+            화면의 숫자는 모두 가짜 데이터예요. 마음껏 바꿔 봐도 되고, 이 탭을 닫으면 사라져요. 내 데이터로 쓰려면 Google로 시작하세요.
+          </p>
+          <a href="/auth/google" className="btn-primary mt-3 block px-3 py-2 text-center text-xs">
+            Google로 시작하기
+          </a>
+          <a href="/logout" className="mt-2 block rounded-md px-1 py-1.5 text-xs text-fg-2 hover:text-fg">
+            데모 끝내기
+          </a>
+        </div>
+      ) : (
       <div className="w-72 p-4 text-sm">
         <div className="flex items-center gap-3">
           <Avatar name={user.name} picture={user.picture} size="lg" />
@@ -92,6 +108,7 @@ export function SyncMenu() {
           로그아웃
         </a>
       </div>
+      )}
     </Dropdown>
   );
 }
@@ -99,6 +116,19 @@ export function SyncMenu() {
 /** 본문 위 안내: 충돌 · 재로그인 · 오프라인 */
 export function SyncBanner() {
   const { sync, conflict, resolveConflict, portfolio, syncNow } = usePortfolio();
+
+  if (sync.status === "demo") {
+    return (
+      <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-violet/40 bg-violet/10 p-3 text-sm">
+        <p className="flex-1 text-fg-2">
+          <b className="text-fg">데모 둘러보기 중이에요.</b> 모든 숫자는 가짜 데이터라 마음껏 바꿔 봐도 돼요. 바꾼 내용은 저장되지 않아요.
+        </p>
+        <a href="/auth/google" className="btn-primary px-3 py-1.5 text-xs">
+          내 데이터로 시작하기
+        </a>
+      </div>
+    );
+  }
 
   if (conflict) {
     const remoteDate = conflict.remote.updatedAt || conflict.remoteTime.slice(0, 10);

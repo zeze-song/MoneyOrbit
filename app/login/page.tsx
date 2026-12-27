@@ -40,9 +40,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <section className="rounded-2xl bg-gradient-to-br from-accent/60 via-violet/30 to-[#ff7ad9]/30 p-[1.5px] shadow-[0_0_60px_-18px_var(--accent)]">
           <div className="space-y-5 rounded-[15px] bg-surface-solid/80 p-6 backdrop-blur-xl sm:p-7">
             <div>
-              <h1 className="font-display text-lg font-bold">로그인</h1>
+              <h1 className="font-display text-lg font-bold">처음이라면 먼저 둘러보세요</h1>
               <p className="mt-1 text-xs leading-relaxed text-muted">
-                Google 계정으로 로그인하면 데이터가 내 Google Drive의 <code className="rounded bg-surface-2 px-1">LifePortfolio.json</code>에 저장돼요. 어느 기기에서든 같은 데이터를 볼 수 있어요.
+                가짜 데이터로 채운 화면을 로그인 없이 바로 볼 수 있어요. 아무것도 저장되지 않으니 마음껏 눌러 보세요.
               </p>
             </div>
 
@@ -58,7 +58,17 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               </p>
             )}
 
-            {/* 페이지 이동(리디렉션)이 필요해서 Link 대신 a */}
+            {/* 페이지 이동(리디렉션·쿠키)이 필요해서 Link 대신 a */}
+            <a href="/demo" className="btn-primary flex w-full items-center justify-center px-4 py-3 text-[15px] font-bold">
+              데모 둘러보기
+            </a>
+
+            <div className="flex items-center gap-3 text-[11px] text-muted">
+              <span className="h-px flex-1 bg-line" />
+              내 데이터로 시작하기
+              <span className="h-px flex-1 bg-line" />
+            </div>
+
             <a
               href={href}
               className="flex w-full items-center justify-center gap-3 rounded-lg bg-white px-4 py-3 text-[15px] font-semibold text-[#1f1f1f] shadow transition hover:bg-[#f2f2f2]"
@@ -68,6 +78,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             </a>
 
             <ul className="space-y-1 text-[11.5px] leading-relaxed text-muted">
+              <li>
+                · 데이터는 내 Google Drive의 <code className="rounded bg-surface-2 px-1">LifePortfolio.json</code>에 저장돼서 어느 기기에서든 같은 데이터를 볼 수 있어요.
+              </li>
               <li>· 앱은 자기가 만든 파일만 볼 수 있어요. 다른 드라이브 파일에는 접근하지 않아요.</li>
               <li>· 서버에는 데이터를 저장하지 않아요.</li>
             </ul>

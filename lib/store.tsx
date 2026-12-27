@@ -5,6 +5,7 @@ import seed from "@/data/portfolio.json";
 import { accrueAutoPay, currentSnapshot } from "./calc";
 import { applyQuotes, fetchQuotes, needsRefresh } from "./quotes";
 import type { SessionUser } from "./session";
+import { demoPortfolio } from "./demo";
 import type { Portfolio } from "./types";
 
 // 데이터의 원본은 사용자의 Google Drive(LifePortfolio.json).
@@ -15,13 +16,15 @@ const LEGACY_LOCAL = "life-portfolio.v2";
 // 샘플 데이터가 들어 있던 더 이전 저장분 — 불러오지 않고 삭제
 const LEGACY_KEYS = ["life-portfolio.v1"];
 export const SEED = seed as Portfolio;
+// 데모 둘러보기에서 바꾼 내용은 이 탭에만 (탭을 닫으면 사라짐)
+const DEMO_KEY = "life-portfolio.demo";
 
 const SAVE_DELAY = 1500;
 const RETRY_EVERY = 30_000;
 
 type Fx = { rate: number; live: boolean; updatedAt: string | null };
 
-export type SyncStatus = "loading" | "saved" | "pending" | "saving" | "offline" | "error" | "conflict" | "reauth";
+export type SyncStatus = "loading" | "saved" | "pending" | "saving" | "offline" | "error" | "conflict" | "reauth" | "demo";
 export type SyncInfo = { status: SyncStatus; lastSyncedAt: string | null; fileId: string | null; message: string | null };
 export type Conflict = { remote: Portfolio; remoteTime: string; fileId: string };
 
@@ -30,6 +33,7 @@ type DriveFile = { id: string; modifiedTime: string };
 
 type Store = {
   user: SessionUser;
+  demo: boolean;
   portfolio: Portfolio;
   hydrated: boolean;
   fx: Fx;
@@ -81,7 +85,7 @@ function readJson(key: string): unknown {
   }
 }
 
-export function PortfolioProvider({ user, children }: { user: SessionUser; children: React.ReactNode }) {
+export function PortfolioProvider({ user, demo = false, children }: { user: SessionUser; demo?: boolean; children: React.ReactNode }) {
   const [portfolio, setPortfolio] = useState<Portfolio>(SEED);
   const [hydrated, setHydrated] = useState(false);
   const [initTried, setInitTried] = useState(false); // 드라이브와 처음 맞춰 봤는지 (성공·실패 무관)
@@ -288,8 +292,23 @@ export function PortfolioProvider({ user, children }: { user: SessionUser; child
 
   // 마운트: 캐시 → 화면, 그다음 드라이브와 맞춤
   useEffect(() => {
-    LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
     const m = meta.current;
+    if (demo) {
+      // 드라이브 없이 가짜 데이터로. blocked라서 저장·불러오기·재시도가 모두 멈춤
+      m.blocked = true;
+      let saved: unknown = null;
+      try {
+        saved = JSON.parse(sessionStorage.getItem(DEMO_KEY) ?? "null");
+      } catch {
+        /* 손상 → 새 데모 데이터 */
+      }
+      setPortfolioFromSource(isPortfolio(saved) ? normalize(saved) : demoPortfolio());
+      setSync({ status: "demo", lastSyncedAt: null, fileId: null, message: null });
+      setHydrated(true);
+      setInitTried(true);
+      return;
+    }
+    LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
     const cache = readJson(cacheKey(user.sub)) as Cache | null;
     const legacy = readJson(LEGACY_LOCAL);
     if (cache && isPortfolio(cache.data)) {
@@ -307,11 +326,19 @@ export function PortfolioProvider({ user, children }: { user: SessionUser; child
     }
     // 캐시가 없는 새 기기는 드라이브에서 받을 때까지 로딩 화면 (빈 화면이 잠깐 보이지 않게)
     init();
-  }, [user.sub, init, setPortfolioFromSource]);
+  }, [demo, user.sub, init, setPortfolioFromSource]);
 
   // 변경 감지 → 캐시에 바로, 드라이브에는 잠시 모았다가
   useEffect(() => {
     if (!hydrated || portfolio === applied.current) return;
+    if (demo) {
+      try {
+        sessionStorage.setItem(DEMO_KEY, JSON.stringify(portfolio));
+      } catch {
+        /* 저장 공간 부족 등 */
+      }
+      return;
+    }
     const m = meta.current;
     m.dirty = true;
     writeCache(portfolio);
@@ -319,7 +346,7 @@ export function PortfolioProvider({ user, children }: { user: SessionUser; child
     setSync((s) => ({ ...s, status: "pending" }));
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => save(), SAVE_DELAY);
-  }, [portfolio, hydrated, writeCache, save]);
+  }, [demo, portfolio, hydrated, writeCache, save]);
 
   // 재시도 · 탭을 닫거나 숨길 때 바로 저장 · 돌아오면 다른 기기 변경 확인
   useEffect(() => {
@@ -407,12 +434,16 @@ export function PortfolioProvider({ user, children }: { user: SessionUser; child
 
   /** 빈 템플릿으로 되돌리고 드라이브에도 바로 저장 */
   const reset = useCallback(async () => {
+    if (demo) {
+      sessionStorage.removeItem(DEMO_KEY); // 데모는 처음 데이터로
+      return;
+    }
     portfolioRef.current = SEED;
     setPortfolio(SEED);
     meta.current.dirty = true;
     writeCache(SEED);
     await save();
-  }, [writeCache, save]);
+  }, [demo, writeCache, save]);
 
   // ── 시세 자동 갱신: 앱을 열 때·종목이 바뀔 때·1시간 지났을 때 ──
   // 드라이브와 처음 맞춘 뒤에 시작 (그 전에 가격이 바뀌면 다른 기기 변경과 충돌로 보일 수 있음)
@@ -476,9 +507,9 @@ export function PortfolioProvider({ user, children }: { user: SessionUser; child
   );
 
   const value = useMemo(
-    () => ({ user, portfolio, hydrated, fx, update, replace, reset, saveSnapshot, quoteStatus, refreshQuotes, sync, conflict, resolveConflict, syncNow }),
+    () => ({ user, demo, portfolio, hydrated, fx, update, replace, reset, saveSnapshot, quoteStatus, refreshQuotes, sync, conflict, resolveConflict, syncNow }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user, portfolio, hydrated, fx.rate, fx.live, update, replace, reset, saveSnapshot, quoteStatus, refreshQuotes, sync, conflict, resolveConflict, syncNow]
+    [user, demo, portfolio, hydrated, fx.rate, fx.live, update, replace, reset, saveSnapshot, quoteStatus, refreshQuotes, sync, conflict, resolveConflict, syncNow]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

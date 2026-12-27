@@ -26,9 +26,9 @@ export const NAV: NavItem[] = [
 
 const GROUP_OF: Record<string, string> = { "/": "MAIN", "/savings": "MAIN", "/investing": "MAIN", "/home": "MAIN", "/record": "DATA" };
 
-export default function AppShell({ user, children }: { user: SessionUser; children: React.ReactNode }) {
+export default function AppShell({ user, demo = false, children }: { user: SessionUser; demo?: boolean; children: React.ReactNode }) {
   return (
-    <PortfolioProvider user={user}>
+    <PortfolioProvider user={user} demo={demo}>
       <Shell>{children}</Shell>
     </PortfolioProvider>
   );

@@ -32,7 +32,7 @@ const HASH_TAB: Record<string, TabId> = { investing: "investing", savings: "savi
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export default function RecordPage() {
-  const { portfolio, replace, update, saveSnapshot, reset, fx } = usePortfolio();
+  const { portfolio, replace, update, saveSnapshot, reset, fx, demo } = usePortfolio();
   const router = useRouter();
   const params = useSearchParams();
   const tabParam = params.get("tab");
@@ -594,6 +594,7 @@ export default function RecordPage() {
 
           <h3 className="mt-6 border-t border-line pt-5 text-sm font-bold">백업</h3>
           <p className="mt-1.5 text-sm leading-relaxed text-fg-2">
+            {demo ? "데모 모드라서 드라이브에는 저장하지 않아요. 바꾼 내용은 이 탭을 닫으면 사라져요. " : null}
             데이터는 로그인한 Google 계정의 드라이브에 <code className="rounded bg-surface-2 px-1">LifePortfolio.json</code>으로 자동 저장돼요. 같은 계정으로 로그인하면 어느
             기기에서든 같은 데이터를 볼 수 있어요. JSON 내보내기로 따로 백업해 둘 수도 있어요.
           </p>
@@ -608,11 +609,14 @@ export default function RecordPage() {
             <button
               className="btn text-up"
               onClick={() => {
-                if (!confirm("입력한 모든 데이터와 월별 기록을 지울까요? Google Drive의 파일도 빈 데이터로 바뀌어요. 되돌릴 수 없어요.")) return;
+                const msg = demo
+                  ? "데모 데이터를 처음 상태로 되돌릴까요?"
+                  : "입력한 모든 데이터와 월별 기록을 지울까요? Google Drive의 파일도 빈 데이터로 바뀌어요. 되돌릴 수 없어요.";
+                if (!confirm(msg)) return;
                 reset().finally(() => location.reload());
               }}
             >
-              전체 초기화
+              {demo ? "데모 처음으로" : "전체 초기화"}
             </button>
           </div>
         </Card>

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { DRIVE_SCOPE, emailAllowed, exchangeCode } from "@/lib/server/google";
-import { OAUTH_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE, cookieOptions, seal, unseal, type Session } from "@/lib/session";
+import { DEMO_COOKIE, OAUTH_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE, cookieOptions, seal, unseal, type Session } from "@/lib/session";
 
 // Google 동의 후 돌아오는 곳: code → 토큰 교환 → 세션 쿠키 발급
 export async function GET(request: NextRequest) {
@@ -44,6 +44,7 @@ export async function GET(request: NextRequest) {
     const res = NextResponse.redirect(new URL(saved.next, request.url));
     res.cookies.set(SESSION_COOKIE, await seal(session), cookieOptions(SESSION_MAX_AGE));
     res.cookies.delete(OAUTH_COOKIE);
+    res.cookies.delete(DEMO_COOKIE); // 데모를 보다가 로그인함
     return res;
   } catch (e) {
     console.error("[auth] Google 로그인 실패:", e instanceof Error ? e.message : e);

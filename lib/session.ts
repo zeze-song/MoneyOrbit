@@ -3,6 +3,9 @@
 export const SESSION_COOKIE = "lp_session";
 export const OAUTH_COOKIE = "lp_oauth";
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // 30일
+// 데모 둘러보기: 값은 "1"뿐, 비밀 없음. 드라이브 API는 이 쿠키로 열리지 않음
+export const DEMO_COOKIE = "lp_demo";
+export const DEMO_MAX_AGE = 60 * 60 * 24; // 하루
 
 export type Session = {
   sub: string; // Google 계정 고유 ID
