@@ -31,10 +31,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="relative z-[1] w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center text-center">
           <OrbitIllustration size={96} />
-          <p className="font-brand mt-4 text-xl font-extrabold tracking-[0.14em]">
-            LIFE <span className="text-gradient">PORTFOLIO</span>
+          <p className="font-display mt-4 text-2xl font-extrabold tracking-[0.04em]">
+            내집<span className="text-gradient">궤도</span>
           </p>
-          <p className="mt-2 text-sm text-fg-2">저축 · 투자 · 내 집 마련 컨트롤 타워</p>
+          <p className="mt-2 text-sm text-fg-2">내 집 마련, 지금 궤도에 있나요?</p>
         </div>
 
         <section className="rounded-2xl bg-gradient-to-br from-accent/60 via-violet/30 to-[#ff7ad9]/30 p-[1.5px] shadow-[0_0_60px_-18px_var(--accent)]">
@@ -79,7 +79,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
             <ul className="space-y-1 text-[11.5px] leading-relaxed text-muted">
               <li>
-                · 데이터는 내 Google Drive의 <code className="rounded bg-surface-2 px-1">LifePortfolio.json</code>에 저장돼서 어느 기기에서든 같은 데이터를 볼 수 있어요.
+                · 데이터는 내 Google Drive의 <code className="rounded bg-surface-2 px-1">MoneyOrbit.json</code>에 저장돼서 어느 기기에서든 같은 데이터를 볼 수 있어요.
               </li>
               <li>· 앱은 자기가 만든 파일만 볼 수 있어요. 다른 드라이브 파일에는 접근하지 않아요.</li>
               <li>· 서버에는 데이터를 저장하지 않아요.</li>

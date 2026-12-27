@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { DriveAuthError, ReauthError, createFile, findFile, getFileMeta, readFile, refreshAccessToken, updateFile } from "@/lib/server/google";
 import { SESSION_COOKIE, cookieOptions, readSession, seal, type Session } from "@/lib/session";
 
-// 로그인한 사용자의 Google Drive에 있는 LifePortfolio.json 읽기/쓰기
+// 로그인한 사용자의 Google Drive에 있는 MoneyOrbit.json 읽기/쓰기
 const MAX_BYTES = 2 * 1024 * 1024;
 
 async function withDrive(fn: (token: string) => Promise<Response>): Promise<Response> {

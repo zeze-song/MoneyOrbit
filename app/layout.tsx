@@ -2,8 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Life Portfolio", template: "%s · Life Portfolio" },
-  description: "저축 · 투자 · 내 집 마련 로드맵을 한눈에 보는 개인 재무 컨트롤 타워",
+  title: { default: "내집궤도", template: "%s · 내집궤도" },
+  description: "내 집 마련, 지금 궤도에 있나요? 저축 · 투자 · 내 집 마련 로드맵을 한눈에",
+  applicationName: "내집궤도",
   robots: { index: false, follow: false },
 };
 

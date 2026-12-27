@@ -1,4 +1,6 @@
-# Life Portfolio
+# 내집궤도
+
+> 내 집 마련, 지금 궤도에 있나요?
 
 저축 · 투자 · 내 집 마련 로드맵을 한눈에 보는 개인 재무 대시보드.
 복잡한 가계부 대신 **자산 배분 · 목표 달성률 · 현금흐름**이라는 큰 흐름만 봅니다.
@@ -25,7 +27,7 @@ npm run build && npm start
 
 ## 데이터
 
-- 데이터의 원본은 **로그인한 사용자의 Google Drive**에 있는 `LifePortfolio.json`입니다. 서버에는 데이터를 저장하지 않습니다.
+- 데이터의 원본은 **로그인한 사용자의 Google Drive**에 있는 `MoneyOrbit.json`입니다. 서버에는 데이터를 저장하지 않습니다.
   - 처음 로그인하면 `data/portfolio.json`(빈 템플릿)으로 파일을 만듭니다. 드라이브 도입 전 이 브라우저에 입력한 데이터(`life-portfolio.v2`)가 있으면 그걸로 만듭니다.
   - 화면에서 수정하면 1.5초 뒤 자동 저장, 탭을 닫거나 숨길 때도 바로 저장합니다. 탭으로 돌아오면 다른 기기에서 바꾼 내용을 가져옵니다.
   - 브라우저 localStorage(`life-portfolio.v3:<Google 계정 ID>`)는 계정별 캐시입니다. 오프라인일 때 바뀐 내용을 보관했다가 연결되면 올립니다.
@@ -82,7 +84,7 @@ Google 액세스 토큰은 서버(`/api/drive`)에서만 쓰고 만료되면 자
 app/(dash)/        개요·저축·투자·집·기록 페이지 (공통 KPI + 탭 레이아웃)
 app/login/         Google 로그인 화면
 app/auth/          Google OAuth 시작(/auth/google)·콜백(/auth/callback)
-app/api/drive/     로그인한 사용자의 Google Drive LifePortfolio.json 읽기/쓰기
+app/api/drive/     로그인한 사용자의 Google Drive MoneyOrbit.json 읽기/쓰기
 app/api/fx/        환율 API
 components/        AppShell, 공통 UI, 동기화 상태(SyncStatus), 차트(Recharts)
 lib/calc.ts        모든 계산: 적금 만기, 비상금, 수익률·환율효과, 대출 시뮬레이션

@@ -88,7 +88,7 @@ export function SyncMenu() {
           </p>
           <p className="mt-1 text-xs leading-relaxed text-fg-2">
             {sync.message ??
-              (sync.lastSyncedAt ? `마지막 저장 ${relTime(sync.lastSyncedAt)} · Google Drive의 LifePortfolio.json` : "Google Drive의 LifePortfolio.json에 저장돼요")}
+              (sync.lastSyncedAt ? `마지막 저장 ${relTime(sync.lastSyncedAt)} · Google Drive의 MoneyOrbit.json` : "Google Drive의 MoneyOrbit.json에 저장돼요")}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {sync.status !== "conflict" && (

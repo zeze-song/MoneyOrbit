@@ -8,7 +8,7 @@ import type { SessionUser } from "./session";
 import { demoPortfolio } from "./demo";
 import type { Portfolio } from "./types";
 
-// 데이터의 원본은 사용자의 Google Drive(LifePortfolio.json).
+// 데이터의 원본은 사용자의 Google Drive(MoneyOrbit.json).
 // localStorage는 계정별 캐시: 화면을 빨리 띄우고, 오프라인일 때 바뀐 내용을 잠시 보관함.
 const cacheKey = (sub: string) => `life-portfolio.v3:${sub}`;
 // 드라이브 도입 전 저장분 — 첫 로그인 때 드라이브로 옮긴 뒤 삭제

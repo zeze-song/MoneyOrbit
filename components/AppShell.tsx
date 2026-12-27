@@ -58,8 +58,8 @@ function Shell({ children }: { children: React.ReactNode }) {
               <span className="size-4 rounded-full bg-[radial-gradient(circle_at_35%_30%,#c4b5fd,#6d5dfc_55%,#1e1b4b)] shadow-[0_0_12px_rgba(124,92,255,0.8)]" />
               <span className="absolute h-2 w-7 -rotate-[20deg] rounded-[50%] border border-accent/70" />
             </span>
-            <span className="font-brand text-[13px] font-extrabold tracking-[0.12em]">
-              LIFE <span className="text-gradient">PORTFOLIO</span>
+            <span className="font-display text-[15px] font-extrabold tracking-[0.04em]">
+              내집<span className="text-gradient">궤도</span>
             </span>
           </Link>
           <nav className="mt-2 space-y-5 px-3 pb-6" aria-label="주 메뉴">

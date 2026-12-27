@@ -5,7 +5,7 @@ import "server-only";
 
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 export const SCOPES = ["openid", "email", "profile", DRIVE_SCOPE].join(" ");
-export const FILE_NAME = "LifePortfolio.json";
+export const FILE_NAME = "MoneyOrbit.json"; // 예전 이름 LifePortfolio.json은 다음 저장 때 이 이름으로 바뀜
 const APP_PROP = { key: "lifePortfolio", value: "1" }; // 사용자가 파일 이름을 바꿔도 찾을 수 있게 붙이는 표식
 
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -167,31 +167,29 @@ export async function readFile(token: string, id: string): Promise<unknown> {
   }
 }
 
-export async function createFile(token: string, data: unknown): Promise<DriveFile> {
+const FILE_META = { name: FILE_NAME, description: "내집궤도 데이터 (앱이 자동으로 저장해요)" };
+
+/** 메타데이터 + 내용을 한 번에 보내는 multipart 본문 */
+function multipart(meta: object, data: unknown) {
   const boundary = `lp-${crypto.randomUUID()}`;
-  const meta = {
-    name: FILE_NAME,
-    mimeType: "application/json",
-    description: "Life Portfolio 데이터 (앱이 자동으로 저장해요)",
-    appProperties: { [APP_PROP.key]: APP_PROP.value },
-  };
   const body =
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
     `--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(data, null, 2)}\r\n` +
     `--${boundary}--`;
-  const res = await drive(token, `${UPLOAD}/files?uploadType=multipart&fields=id,modifiedTime`, {
-    method: "POST",
-    headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
-    body,
-  });
+  return { body, headers: { "Content-Type": `multipart/related; boundary=${boundary}` } };
+}
+
+export async function createFile(token: string, data: unknown): Promise<DriveFile> {
+  const meta = { ...FILE_META, mimeType: "application/json", appProperties: { [APP_PROP.key]: APP_PROP.value } };
+  const res = await drive(token, `${UPLOAD}/files?uploadType=multipart&fields=id,modifiedTime`, { method: "POST", ...multipart(meta, data) });
   return res.json();
 }
 
+/** 내용과 함께 파일 이름도 맞춤 (예전 이름 LifePortfolio.json → MoneyOrbit.json). 한 번의 요청이라 modifiedTime도 하나 */
 export async function updateFile(token: string, id: string, data: unknown): Promise<DriveFile> {
-  const res = await drive(token, `${UPLOAD}/files/${encodeURIComponent(id)}?uploadType=media&fields=id,modifiedTime`, {
+  const res = await drive(token, `${UPLOAD}/files/${encodeURIComponent(id)}?uploadType=multipart&fields=id,modifiedTime`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data, null, 2),
+    ...multipart(FILE_META, data),
   });
   return res.json();
 }
