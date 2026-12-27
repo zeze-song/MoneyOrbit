@@ -32,7 +32,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="mb-8 flex flex-col items-center text-center">
           <OrbitIllustration size={96} />
           <p className="font-display mt-4 text-2xl font-extrabold tracking-[0.04em]">
-            내집<span className="text-gradient">궤도</span>
+            머니<span className="text-gradient">궤도</span>
           </p>
           <p className="mt-2 text-sm text-fg-2">내 집 마련, 지금 궤도에 있나요?</p>
         </div>

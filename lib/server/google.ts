@@ -167,7 +167,7 @@ export async function readFile(token: string, id: string): Promise<unknown> {
   }
 }
 
-const FILE_META = { name: FILE_NAME, description: "내집궤도 데이터 (앱이 자동으로 저장해요)" };
+const FILE_META = { name: FILE_NAME, description: "머니궤도 데이터 (앱이 자동으로 저장해요)" };
 
 /** 메타데이터 + 내용을 한 번에 보내는 multipart 본문 */
 function multipart(meta: object, data: unknown) {

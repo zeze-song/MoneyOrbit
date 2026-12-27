@@ -1,5 +1,5 @@
 {
-  "name": "life-portfolio",
+  "name": "money-orbit",
   "version": "0.1.0",
   "scripts": {
     "dev": "next dev",
@@ -9,10 +9,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zeze-song/LifePortfolio.git"
+    "url": "git+https://github.com/zeze-song/MoneyOrbit.git"
   },
   "bugs": {
-    "url": "https://github.com/zeze-song/LifePortfolio/issues"
+    "url": "https://github.com/zeze-song/MoneyOrbit/issues"
   },
   "dependencies": {
     "next": "^16.5.3",

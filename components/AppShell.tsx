@@ -59,7 +59,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               <span className="absolute h-2 w-7 -rotate-[20deg] rounded-[50%] border border-accent/70" />
             </span>
             <span className="font-display text-[15px] font-extrabold tracking-[0.04em]">
-              내집<span className="text-gradient">궤도</span>
+              머니<span className="text-gradient">궤도</span>
             </span>
           </Link>
           <nav className="mt-2 space-y-5 px-3 pb-6" aria-label="주 메뉴">
