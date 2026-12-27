@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { PortfolioProvider, usePortfolio } from "@/lib/store";
 import type { SessionUser } from "@/lib/session";
 import { SyncBanner, SyncMenu } from "./SyncStatus";
+import { GoalStrip } from "./GoalStrip";
 import { Dropdown } from "./Dropdown";
 import { buildAlerts } from "@/lib/calc";
 import { SpaceBackdrop } from "./SpaceBackdrop";
-import { IconBell, IconChart, IconChevron, IconDashboard, IconDownload, IconEdit, IconHouse, IconLogout, IconMenu, IconPiggy, IconSearch } from "./icons";
+import { IconBell, IconChart, IconChevron, IconDashboard, IconDownload, IconEdit, IconHouse, IconLogout, IconMenu, IconPiggy } from "./icons";
 
 type NavItem = { href: string; label: string; icon: React.ReactNode; group: "MAIN" | "DATA" | "MY PAGE" };
 
@@ -19,7 +20,7 @@ export const NAV: NavItem[] = [
   { href: "/investing", label: "투자", icon: <IconChart />, group: "MAIN" },
   { href: "/home", label: "내 집 마련", icon: <IconHouse />, group: "MAIN" },
   { href: "/record", label: "월간 기록", icon: <IconEdit />, group: "DATA" },
-  { href: "/record#data", label: "데이터 관리", icon: <IconDownload />, group: "DATA" },
+  { href: "/record?tab=data", label: "데이터 관리", icon: <IconDownload />, group: "DATA" },
   { href: "/logout", label: "로그아웃", icon: <IconLogout />, group: "MY PAGE" },
 ];
 
@@ -37,7 +38,6 @@ function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { hydrated } = usePortfolio();
   const [open, setOpen] = useState(false); // 모바일 드로어
-  const [collapsed, setCollapsed] = useState(false); // 데스크톱 접기
 
   useEffect(() => setOpen(false), [pathname]);
 
@@ -51,7 +51,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         <aside
           className={`fixed inset-y-0 left-0 z-40 w-56 border-r border-line bg-sidebar backdrop-blur-xl transition-transform duration-200 lg:translate-x-0 ${
             open ? "translate-x-0" : "-translate-x-full"
-          } ${collapsed ? "lg:-translate-x-full" : ""}`}
+          }`}
         >
           <Link href="/" className="flex h-14 items-center gap-2.5 px-5">
             <span className="relative grid size-7 place-items-center" aria-hidden>
@@ -94,13 +94,8 @@ function Shell({ children }: { children: React.ReactNode }) {
         </aside>
         {open && <button className="fixed inset-0 z-30 bg-black/50 lg:hidden" aria-label="메뉴 닫기" onClick={() => setOpen(false)} />}
 
-        <div className={`flex min-w-0 flex-1 flex-col transition-[padding] duration-200 ${collapsed ? "" : "lg:pl-56"}`}>
-          <TopBar
-            onMenu={() => {
-              if (window.matchMedia("(min-width: 1024px)").matches) setCollapsed((c) => !c);
-              else setOpen((o) => !o);
-            }}
-          />
+        <div className="flex min-w-0 flex-1 flex-col lg:pl-56">
+          <TopBar onMenu={() => setOpen((o) => !o)} />
 
           <main className="flex-1 px-4 pb-14 pt-5 sm:px-6">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
@@ -125,11 +120,12 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
 
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-[#05061a]/60 px-4 backdrop-blur-xl sm:px-6">
-      <button onClick={onMenu} className="rounded-md p-1.5 text-fg-2 hover:bg-white/[0.06] hover:text-fg" aria-label="메뉴 열기/접기">
+      {/* 데스크톱은 사이드바가 항상 보이므로 메뉴 버튼은 모바일에서만 */}
+      <button onClick={onMenu} className="shrink-0 rounded-md p-1.5 text-fg-2 hover:bg-white/[0.06] hover:text-fg lg:hidden" aria-label="메뉴 열기">
         <IconMenu />
       </button>
-      <Search />
-      <div className="ml-auto flex items-center gap-2">
+      <GoalStrip />
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         <Dropdown
           button={(toggle) => (
             <button onClick={toggle} className="relative rounded-md p-1.5 text-fg-2 hover:bg-white/[0.06] hover:text-fg" aria-label={`알림 ${alerts.length}개`}>
@@ -169,76 +165,4 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
 export function LevelDot({ level }: { level: "높음" | "보통" | "낮음" }) {
   const c = level === "높음" ? "var(--neon-pink)" : level === "보통" ? "var(--neon-amber)" : "var(--neon-cyan)";
   return <span className="size-2 shrink-0 rounded-full" style={{ background: c, boxShadow: `0 0 8px ${c}` }} aria-label={`중요도 ${level}`} />;
-}
-
-/** 메뉴·종목·적금을 찾아 이동하는 빠른 검색 */
-function Search() {
-  const { portfolio } = usePortfolio();
-  const router = useRouter();
-  const [q, setQ] = useState("");
-  const [focus, setFocus] = useState(false);
-  const [idx, setIdx] = useState(0);
-
-  const entries = useMemo(
-    () => [
-      ...NAV.filter((n) => n.href !== "/logout").map((n) => ({ label: n.label, sub: "메뉴", href: n.href })),
-      ...portfolio.investing.accounts.map((a) => ({ label: `${a.type} ${a.name}`, sub: `투자 계좌 · ${a.broker}`, href: "/investing" })),
-      ...portfolio.investing.holdings.map((h) => ({ label: `${h.ticker} ${h.name}`, sub: "투자 종목", href: "/investing" })),
-      { label: "계좌 등록 IRP ISA 연금저축 CMA", sub: "월간 기록", href: "/record#investing" },
-      ...portfolio.savings.installments.map((i) => ({ label: i.name, sub: `저축 · ${i.bank}`, href: "/savings" })),
-      { label: portfolio.savings.subscription.name, sub: "저축", href: "/savings" },
-      { label: "비상금 파킹통장", sub: "저축", href: "/savings" },
-      { label: "대출 시뮬레이터 LTV DSR", sub: "내 집 마련", href: "/home" },
-      { label: "타임라인 체크리스트", sub: "내 집 마련", href: "/home" },
-      { label: "환율 USD/KRW", sub: "투자", href: "/investing" },
-    ],
-    [portfolio]
-  );
-  const results = q.trim() ? entries.filter((e) => e.label.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 7) : [];
-
-  const go = (href: string) => {
-    router.push(href);
-    setQ("");
-    setFocus(false);
-  };
-
-  return (
-    <div className="relative w-full max-w-xs">
-      <label className="flex items-center gap-2 rounded-md border border-line bg-white/[0.06] px-3 py-1.5 focus-within:border-accent/60">
-        <input
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setIdx(0);
-          }}
-          onFocus={() => setFocus(true)}
-          onBlur={() => setTimeout(() => setFocus(false), 150)}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") setIdx((i) => Math.min(results.length - 1, i + 1));
-            if (e.key === "ArrowUp") setIdx((i) => Math.max(0, i - 1));
-            if (e.key === "Enter" && results[idx]) go(results[idx].href);
-          }}
-          placeholder="Search..."
-          className="w-full bg-transparent text-sm outline-none placeholder:text-muted"
-          aria-label="메뉴·종목 검색"
-        />
-        <IconSearch className="size-4 text-fg-2" />
-      </label>
-      {focus && results.length > 0 && (
-        <ul className="absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-lg border border-line bg-surface-solid py-1 shadow-2xl">
-          {results.map((r, i) => (
-            <li key={r.label + i}>
-              <button
-                onMouseDown={() => go(r.href)}
-                className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm ${i === idx ? "bg-white/[0.07]" : ""}`}
-              >
-                <span className="truncate">{r.label}</span>
-                <span className="shrink-0 text-xs text-muted">{r.sub}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
 }

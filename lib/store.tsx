@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import seed from "@/data/portfolio.json";
-import { currentSnapshot } from "./calc";
+import { accrueAutoPay, currentSnapshot } from "./calc";
 import { applyQuotes, fetchQuotes, needsRefresh } from "./quotes";
 import type { SessionUser } from "./session";
 import type { Portfolio } from "./types";
@@ -56,6 +56,7 @@ export function normalize(p: Portfolio): Portfolio {
   const fixedAccounts = needsFallback && !accounts.some((a) => a.id === fallback.id) ? [...accounts, fallback] : accounts;
   return {
     ...p,
+    goals: Array.isArray(p.goals) ? p.goals : [],
     investing: {
       ...p.investing,
       accounts: fixedAccounts,
@@ -451,6 +452,17 @@ export function PortfolioProvider({ user, children }: { user: SessionUser; child
     const t = setInterval(() => refreshQuotes(), 10 * 60 * 1000);
     return () => clearInterval(t);
   }, [quotesReady, refreshQuotes]);
+
+  // ── 적금·청약 자동 납입: 지난 납입일만큼 잔액·회차 반영 ──
+  // 드라이브와 처음 맞춘 뒤에만 (다른 기기 데이터 위에 두 번 반영하지 않도록). 반영할 게 없으면 같은 객체라 다시 그리지 않음
+  useEffect(() => {
+    if (quotesReady) setPortfolio((p) => accrueAutoPay(p));
+  }, [quotesReady, portfolio]);
+  useEffect(() => {
+    if (!quotesReady) return;
+    const t = setInterval(() => setPortfolio((p) => accrueAutoPay(p)), 60 * 60 * 1000); // 열어 둔 채 날짜가 바뀔 때
+    return () => clearInterval(t);
+  }, [quotesReady]);
 
   const saveSnapshot = useCallback(
     (month: string) => {

@@ -9,7 +9,14 @@ export type Installment = {
   rate: number; // 연 금리 %
   startDate: string; // YYYY-MM-DD
   maturityDate: string; // YYYY-MM-DD
+  autoPay?: AutoPay;
 };
+
+/**
+ * 자동 납입: 매월 day일이 지날 때마다 잔액(+월 납입)·청약 회차(+1)를 올림.
+ * asOf = 잔액·회차가 정확했던(마지막으로 반영한) 날짜. 그 이후 지난 납입일만 반영하므로 두 번 반영되지 않음.
+ */
+export type AutoPay = { day: number; asOf: string /* YYYY-MM-DD */ };
 
 export type Emergency = {
   name: string;
@@ -24,6 +31,7 @@ export type HousingSubscription = {
   paidCount: number; // 인정 납입 회차
   balance: number;
   startDate: string;
+  autoPay?: AutoPay;
 };
 
 export type AssetClass = "safe" | "growth" | "dividend";
@@ -52,6 +60,18 @@ export type Holding = {
   avgPrice: number; // US=USD, KR=KRW
   currentPrice: number; // US=USD, KR=KRW
   monthlyContribution: number; // 월 적립액(원)
+  // 매수·매도 기록이 있으면 quantity·avgPrice는 base + trades로 자동 계산한 값
+  trades?: Trade[];
+  base?: { quantity: number; avgPrice: number }; // 기록을 시작하기 전 보유분
+};
+
+/** 날짜별 매수·매도 기록. price는 avgPrice와 같은 통화(US=USD, KR=KRW) */
+export type Trade = {
+  id: string;
+  date: string; // YYYY-MM-DD
+  side: "buy" | "sell";
+  quantity: number;
+  price: number;
 };
 
 export type PriceMeta = {
@@ -97,6 +117,17 @@ export type Snapshot = {
   principal: number; // 투자 원금(원화)
 };
 
+/** 목표: 기준 자산(총자산·저축·투자)으로 진행률을 자동 계산하거나, 현재 금액을 직접 입력 */
+export type GoalMetric = "total" | "savings" | "investing" | "custom";
+export type Goal = {
+  id: string;
+  title: string;
+  metric: GoalMetric;
+  target: number; // 목표 금액(원)
+  current: number; // metric이 custom일 때만 사용
+  due: string; // 목표 월 YYYY-MM, 없으면 ""
+};
+
 export type Portfolio = {
   version: 1;
   updatedAt: string;
@@ -119,4 +150,5 @@ export type Portfolio = {
   };
   home: HomePlan;
   history: Snapshot[];
+  goals?: Goal[]; // 목표 기능 이전 파일에는 없음
 };

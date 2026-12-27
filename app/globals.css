@@ -335,3 +335,11 @@ input[type="date"] {
   background: rgba(170, 190, 255, 0.15);
   border-radius: 8px;
 }
+
+/* 가로 스크롤은 되지만 스크롤바는 숨김 (상단 목표 칩) */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

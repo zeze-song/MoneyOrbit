@@ -1,4 +1,4 @@
-import type { AccountType, AssetClass, HomePlan, Holding, Installment, Portfolio, Snapshot } from "./types";
+import type { AccountType, AssetClass, AutoPay, Goal, GoalMetric, HomePlan, Holding, Installment, Portfolio, Snapshot, Trade } from "./types";
 
 const DAY = 86_400_000;
 
@@ -39,6 +39,55 @@ export function installmentStatus(i: Installment, today = new Date()) {
   return { progress, dDay, totalMonths, maturityEstimate: Math.round(principal + interest) };
 }
 
+// ── 자동 납입 ─────────────────────────────────
+
+/** 현지 날짜 YYYY-MM-DD */
+export const todayISO = (d = new Date()) => d.toLocaleDateString("sv-SE");
+
+/**
+ * (after, until] 사이에 지난 매월 day일 납입일 수. 31일처럼 없는 날은 그달 말일로.
+ * notBefore·notAfter(YYYY-MM-DD)가 있으면 그 범위 안의 납입일만 셈 (적금 가입일·만기일).
+ */
+export function countPayDays(after: string, until: string, day: number, notBefore = "", notAfter = "") {
+  if (!after || !until || until <= after) return 0;
+  const [y0, m0] = after.split("-").map(Number);
+  const [y1, m1] = until.split("-").map(Number);
+  let n = 0;
+  for (let y = y0, m = m0; y < y1 || (y === y1 && m <= m1); m === 12 ? ((y += 1), (m = 1)) : (m += 1)) {
+    const last = new Date(y, m, 0).getDate();
+    const date = `${y}-${String(m).padStart(2, "0")}-${String(Math.min(Math.max(1, day), last)).padStart(2, "0")}`;
+    if (date <= after || date > until) continue;
+    if (notBefore && date < notBefore) continue;
+    if (notAfter && date > notAfter) continue;
+    n += 1;
+  }
+  return n;
+}
+
+/** 자동 납입을 켜는(또는 값을 직접 고친) 순간: 지금 값이 오늘 기준으로 정확하다고 봄 */
+export const freshAutoPay = (day: number): AutoPay => ({ day, asOf: todayISO() });
+
+/** 지난 납입일만큼 잔액·회차를 올림. 바뀐 게 없으면 같은 객체를 그대로 돌려줌 */
+export function accrueAutoPay(p: Portfolio, today = todayISO()): Portfolio {
+  let changed = false;
+  const installments = p.savings.installments.map((i) => {
+    if (!i.autoPay || i.autoPay.asOf >= today) return i;
+    const n = countPayDays(i.autoPay.asOf, today, i.autoPay.day, i.startDate, i.maturityDate);
+    if (n === 0) return i; // 지난 납입일이 없으면 그대로 (다시 세도 같은 결과)
+    changed = true;
+    return { ...i, balance: i.balance + n * i.monthly, autoPay: { ...i.autoPay, asOf: today } };
+  });
+  let subscription = p.savings.subscription;
+  if (subscription.autoPay && subscription.autoPay.asOf < today) {
+    const n = countPayDays(subscription.autoPay.asOf, today, subscription.autoPay.day, subscription.startDate);
+    if (n > 0) {
+      subscription = { ...subscription, balance: subscription.balance + n * subscription.monthly, paidCount: subscription.paidCount + n, autoPay: { ...subscription.autoPay, asOf: today } };
+      changed = true;
+    }
+  }
+  return changed ? { ...p, savings: { ...p.savings, installments, subscription } } : p;
+}
+
 export function savingsTotal(p: Portfolio) {
   const { installments, emergency, subscription } = p.savings;
   return installments.reduce((s, i) => s + i.balance, 0) + emergency.balance + subscription.balance;
@@ -61,9 +110,49 @@ export function holdingCost(h: Holding, avgBuyRate: number) {
 }
 
 /** accountId를 주면 그 계좌만 집계. 예수금·CMA 잔액은 평가액·원금 양쪽에 포함(손익 0) */
+/**
+ * 매수·매도 기록 → 날짜순 이동평균법으로 수량·평단 계산.
+ * 매수: 평단 = (보유 원가 + 매수금액) / (보유 수량 + 매수 수량). 매도: 평단은 그대로, 수량만 감소.
+ */
+export function tradeLedger(h: Holding) {
+  const base = h.base ?? { quantity: 0, avgPrice: 0 };
+  let qty = base.quantity;
+  let cost = base.quantity * base.avgPrice;
+  const order = new Map((h.trades ?? []).map((t, i) => [t.id, i]));
+  const sorted = [...(h.trades ?? [])].sort((a, b) => a.date.localeCompare(b.date) || order.get(a.id)! - order.get(b.id)!);
+  const rows = sorted.map((t: Trade) => {
+    let oversold = false;
+    if (t.side === "buy") {
+      qty += t.quantity;
+      cost += t.quantity * t.price;
+    } else {
+      const avg = qty > 0 ? cost / qty : 0;
+      const sell = Math.min(t.quantity, qty);
+      oversold = t.quantity > qty + 1e-9;
+      qty -= sell;
+      cost -= sell * avg;
+    }
+    if (qty < 1e-9) {
+      qty = 0;
+      cost = 0;
+    }
+    return { trade: t, quantity: qty, avgPrice: qty > 0 ? cost / qty : 0, oversold };
+  });
+  return { rows, quantity: qty, avgPrice: qty > 0 ? cost / qty : 0 };
+}
+
+const roundTo = (x: number, d: number) => Math.round(x * 10 ** d) / 10 ** d;
+
+/** 기록이 있으면 수량·평단을 기록 기준으로 다시 계산해 채움 */
+export function applyTrades(h: Holding): Holding {
+  if (!h.trades?.length) return h;
+  const l = tradeLedger(h);
+  return { ...h, quantity: roundTo(l.quantity, 6), avgPrice: roundTo(l.avgPrice, h.market === "US" ? 4 : 2) };
+}
+
 export function investingSummary(p: Portfolio, fx: number, accountId: string | null = null) {
-  // 달러 평균 매입 환율을 아직 안 넣었으면 현재 환율로 간주 (환율 손익 0)
-  const avgBuyRate = p.investing.avgBuyRate || fx;
+  // 환율 입력은 받지 않음: 미국 종목 원금도 현재 환율로 환산 (환율 손익은 따로 보지 않음)
+  const avgBuyRate = fx;
   const accounts = p.investing.accounts.filter((a) => !accountId || a.id === accountId);
   const holdings = p.investing.holdings.filter((h) => !accountId || h.accountId === accountId);
   const accountName = new Map(p.investing.accounts.map((a) => [a.id, a]));
@@ -272,6 +361,23 @@ export function trendSeries(p: Portfolio, fx: number) {
   return merged.map((s) => ({ ...s, total: s.savings + s.investing, live: s.month === now.month && !hist.some((h) => h.month === now.month) }));
 }
 
+// ── 목표 ─────────────────────────────────────
+
+export const GOAL_METRIC_LABEL: Record<GoalMetric, string> = {
+  total: "총자산",
+  savings: "저축",
+  investing: "투자",
+  custom: "직접 입력",
+};
+
+export function goalProgress(g: Goal, p: Portfolio, fx: number, today = new Date()) {
+  const current =
+    g.metric === "custom" ? g.current : g.metric === "savings" ? savingsTotal(p) : g.metric === "investing" ? investingSummary(p, fx).value : savingsTotal(p) + investingSummary(p, fx).value;
+  const ratio = g.target > 0 ? current / g.target : 0;
+  const remainMonths = g.due ? monthsBetween(currentMonth(today), g.due) : null;
+  return { current, ratio, done: g.target > 0 && current >= g.target, remainMonths };
+}
+
 // ── 알림 / 다가오는 일정 ─────────────────────
 
 export type AlertLevel = "높음" | "보통" | "낮음";
@@ -290,7 +396,7 @@ export function buildAlerts(p: Portfolio, today = new Date()): AlertItem[] {
   const now = currentMonth(today);
 
   if (!p.history.some((h) => h.month === now)) {
-    out.push({ id: "record", title: "이번 달 자산 기록이 아직 없어요", kind: "기록", remain: "이번 달", progress: null, level: "보통", href: "/record" });
+    out.push({ id: "record", title: "이번 달 자산 기록이 아직 없어요", kind: "기록", remain: "이번 달", progress: null, level: "보통", href: "/record?tab=history" });
   }
 
   p.savings.installments.forEach((i) => {

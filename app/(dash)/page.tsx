@@ -25,7 +25,7 @@ import { AccountBadge } from "@/components/AccountBadge";
 import { Welcome } from "@/components/Welcome";
 import { EmptyState } from "@/components/EmptyState";
 import { PriceFreshness } from "@/components/PriceFreshness";
-import { IconChart, IconDollar, IconDownload, IconEdit, IconHouse, IconPiggy } from "@/components/icons";
+import { IconChart, IconDownload, IconEdit, IconHouse, IconPiggy } from "@/components/icons";
 import type { AssetClass } from "@/lib/types";
 
 const CLASS_COLOR: Record<AssetClass, string> = { growth: "var(--c-growth)", dividend: "var(--c-dividend)", safe: "var(--c-safe)" };
@@ -119,13 +119,6 @@ function DashboardBody() {
             </p>
             <div className="hidden h-12 w-px bg-white/15 sm:block" aria-hidden />
             <div className="flex items-center gap-4">
-              <div>
-                <p className="text-[11px] text-fg-2">USD/KRW · {fx.live ? "실시간" : "기록값"}</p>
-                <p className="num mt-0.5 flex items-center gap-1.5 text-xl">
-                  {fx.rate.toLocaleString("ko-KR", { maximumFractionDigits: 1 })}
-                  <IconDollar className="size-6 text-fg-2" />
-                </p>
-              </div>
               <Ring value={flow.savingRate / 100} size={58} stroke={6} color="var(--neon-cyan)">
                 <span className="num text-xs">{pct(flow.savingRate, 0)}</span>
               </Ring>
@@ -169,7 +162,7 @@ function DashboardBody() {
           </Card>
         </div>
 
-        <Card title="최근 기록" action={<Link href="/record" className="text-xs font-semibold text-accent">전체 보기</Link>} className="overflow-hidden">
+        <Card title="최근 기록" action={<Link href="/record?tab=history" className="text-xs font-semibold text-accent">전체 보기</Link>} className="overflow-hidden">
           <div className="-mx-4 overflow-x-auto sm:-mx-5">
             <table className="table-admin min-w-[560px]">
               <thead>
@@ -218,7 +211,7 @@ function DashboardBody() {
             <QuickBtn href="/investing" label="투자" icon={<IconChart className="size-5" />} />
             <QuickBtn href="/home" label="내 집" icon={<IconHouse className="size-5" />} filled />
             <QuickBtn href="/record" label="기록" icon={<IconEdit className="size-5" />} />
-            <QuickBtn href="/record#data" label="내보내기" icon={<IconDownload className="size-5" />} />
+            <QuickBtn href="/record?tab=data" label="내보내기" icon={<IconDownload className="size-5" />} />
           </div>
           <div className="mt-4 flex flex-wrap justify-end gap-3 border-t border-line pt-3 text-[11px] text-fg-2">
             {[
@@ -240,12 +233,12 @@ function DashboardBody() {
             {contributions.some((c) => c.value > 0) ? (
               <ColumnChart data={contributions.filter((c) => c.value > 0)} height={170} />
             ) : (
-              <EmptyState compact title="월 적립 내역이 없어요" href="/record" cta="적금·적립 입력 →" />
+              <EmptyState compact title="월 적립 내역이 없어요" href="/record?tab=savings" cta="적금·적립 입력 →" />
             )}
           </Card>
           <Card title="종목 비중">
             {inv.rows.length === 0 || inv.value === 0 ? (
-              <EmptyState compact title="등록된 종목이 없어요" href="/record#investing" cta="종목 등록 →" />
+              <EmptyState compact title="등록된 종목이 없어요" href="/record?tab=investing" cta="종목 등록 →" />
             ) : (
             <ul className="space-y-2.5">
               {inv.rows.slice(0, 6).map((r) => {
@@ -281,7 +274,7 @@ function DashboardBody() {
             />
           </Card>
           <Card title="계좌별 자산 구성" action={<Link href="/investing" className="text-xs font-semibold text-accent">상세</Link>}>
-            {accountRows.length === 0 && <EmptyState compact title="투자 계좌가 없어요" href="/record#investing" cta="계좌 추가 →" />}
+            {accountRows.length === 0 && <EmptyState compact title="투자 계좌가 없어요" href="/record?tab=investing" cta="계좌 추가 →" />}
             <ul className="space-y-3.5">
               {accountRows.map((row) => (
                 <li key={row.key}>

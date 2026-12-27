@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePortfolio } from "@/lib/store";
 import { ACCOUNT_META, ACCOUNT_TYPES, ASSET_CLASS_LABEL, TAX_LIMITS, accountSummaries, investingSummary, taxBenefitStatus, trendSeries } from "@/lib/calc";
-import { manwon, pct, signedPct, usd } from "@/lib/format";
+import { manwon, pct, signedPct } from "@/lib/format";
 import { Donut } from "@/components/charts/Donut";
 import { InvestTrendChart } from "@/components/charts/TrendChart";
 import { Card, Delta, Dot, Progress, Stat } from "@/components/ui";
@@ -72,7 +72,7 @@ export default function InvestingPage() {
         })}
         <div className="ml-auto flex items-center gap-3">
           <PriceFreshness />
-          <Link href="/record#investing" className="text-xs font-semibold text-accent">
+          <Link href="/record?tab=investing" className="text-xs font-semibold text-accent">
             + 계좌·종목 등록
           </Link>
         </div>
@@ -143,7 +143,7 @@ export default function InvestingPage() {
             <EmptyState
               title={filter === "전체" ? "등록된 투자 계좌가 없어요" : `${filter} 계좌가 없어요`}
               desc="IRP · ISA · 연금저축 · CMA · 일반 위탁계좌를 추가하고 보유 종목을 등록하세요."
-              href="/record#investing"
+              href="/record?tab=investing"
               cta="계좌 등록하기"
             />
           </div>
@@ -233,39 +233,9 @@ export default function InvestingPage() {
       </div>
 
       {filter === "전체" && (
-        <div className="grid gap-4 lg:grid-cols-5">
-          <Card title="평가액 vs 원금 추이" className="lg:col-span-3">
-            <InvestTrendChart data={series} />
-          </Card>
-
-          <Card title="환율 효과 (달러 자산)" className="lg:col-span-2" action={<span className="text-xs text-muted">{fx.live ? "실시간 환율" : "기록 환율"}</span>}>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-lg bg-white/[0.05] p-3">
-                <p className="label">현재 환율</p>
-                <p className="num mt-1 text-lg">{fx.rate.toFixed(1)}</p>
-              </div>
-              <div className="rounded-lg bg-white/[0.05] p-3">
-                <p className="label">평균 매입 환율</p>
-                <p className="num mt-1 text-lg">{p.investing.avgBuyRate ? p.investing.avgBuyRate.toFixed(1) : "미입력"}</p>
-              </div>
-            </div>
-            <dl className="mt-4 space-y-2.5 text-sm">
-              <Row label="달러 기준 수익률" hint={`${usd(all.fx.usdCost)} → ${usd(all.fx.usdValue)}`}>
-                <Delta value={all.fx.usdRet}>{signedPct(all.fx.usdRet)}</Delta>
-              </Row>
-              <Row label="환율 변동">
-                <Delta value={all.fx.fxRet}>{signedPct(all.fx.fxRet)}</Delta>
-              </Row>
-              <Row label="원화 환산 수익률" strong>
-                <Delta value={all.fx.krwRet}>{signedPct(all.fx.krwRet)}</Delta>
-              </Row>
-            </dl>
-            <p className="mt-4 rounded-lg border border-line p-3 text-xs leading-relaxed text-fg-2">
-              달러 자산 {manwon(all.fx.krwValue)} 중 <b className="text-fg">{manwon(Math.abs(all.fx.fxGain))}</b>은(는) 환율 {all.fx.fxGain >= 0 ? "상승" : "하락"}으로 생긴{" "}
-              {all.fx.fxGain >= 0 ? "이익" : "손실"}이에요. 환율 10원 변동 시 약 {manwon(all.fx.usdValue * 10)} 차이.
-            </p>
-          </Card>
-        </div>
+        <Card title="평가액 vs 원금 추이">
+          <InvestTrendChart data={series} />
+        </Card>
       )}
 
       <Card title="월 적립 현황" action={<span className="num text-sm">월 {manwon(monthly)}</span>}>
@@ -308,18 +278,6 @@ function LimitBar({ label, value, limit, note }: { label: string; value: number;
         <span>{note}</span>
         <span className="num">{pct(Math.min(ratio, 1) * 100, 0)}</span>
       </p>
-    </div>
-  );
-}
-
-function Row({ label, hint, strong, children }: { label: string; hint?: string; strong?: boolean; children: React.ReactNode }) {
-  return (
-    <div className={`flex items-center justify-between gap-3 ${strong ? "border-t border-line pt-2.5" : ""}`}>
-      <dt className={strong ? "font-semibold" : "text-fg-2"}>
-        {label}
-        {hint && <span className="ml-1.5 text-xs text-muted">{hint}</span>}
-      </dt>
-      <dd className={strong ? "text-base" : ""}>{children}</dd>
     </div>
   );
 }

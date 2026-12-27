@@ -4,9 +4,9 @@ import Link from "next/link";
 import { OrbitIllustration } from "./EmptyState";
 
 const STEPS = [
-  { n: 1, title: "기본 정보", desc: "세후 월 소득과 월 생활비", href: "/record" },
-  { n: 2, title: "저축", desc: "적금 · 비상금 · 주택청약", href: "/record" },
-  { n: 3, title: "투자 계좌", desc: "IRP · ISA · 연금저축 · CMA와 보유 종목", href: "/record#investing" },
+  { n: 1, title: "기본 정보", desc: "세후 월 소득과 월 생활비", href: "/record?tab=profile" },
+  { n: 2, title: "저축", desc: "적금 · 비상금 · 주택청약", href: "/record?tab=savings" },
+  { n: 3, title: "투자 계좌", desc: "IRP · ISA · 연금저축 · CMA와 보유 종목", href: "/record?tab=investing" },
   { n: 4, title: "내 집 목표", desc: "목표 금액과 대출 조건", href: "/home" },
 ];
 

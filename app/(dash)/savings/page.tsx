@@ -34,7 +34,7 @@ export default function SavingsPage() {
       <h2 className="pt-2 text-sm font-semibold text-fg-2">만기 적금 현황</h2>
       {installments.length === 0 && (
         <div className="card">
-          <EmptyState compact title="등록된 적금이 없어요" desc="청년도약계좌·정기적금 등을 등록하면 만기 D-Day가 표시돼요." href="/record" cta="적금 등록 →" />
+          <EmptyState compact title="등록된 적금이 없어요" desc="청년도약계좌·정기적금 등을 등록하면 만기 D-Day가 표시돼요." href="/record?tab=savings" cta="적금 등록 →" />
         </div>
       )}
       <div className="grid gap-4 md:grid-cols-2">
@@ -52,6 +52,7 @@ export default function SavingsPage() {
                   <p className="text-xs text-muted">{i.bank}</p>
                   <p className="truncate font-semibold">{i.name}</p>
                   <p className="num mt-1 text-xl">{manwon(i.balance)}</p>
+                  {i.autoPay && <p className="text-[11px] text-muted">매월 {i.autoPay.day}일 자동 반영</p>}
                 </div>
               </div>
               <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3 text-xs">
@@ -145,7 +146,10 @@ export default function SavingsPage() {
               );
             })}
           </ul>
-          <p className="mt-3 text-xs text-muted">월 {manwon(subscription.monthly)} 납입 중 · 회차 기준은 일반적 예시로, 공고별 조건을 확인하세요.</p>
+          <p className="mt-3 text-xs text-muted">
+            월 {manwon(subscription.monthly)} 납입 중{subscription.autoPay ? ` · 매월 ${subscription.autoPay.day}일 자동 반영` : ""} · 회차 기준은 일반적 예시로, 공고별 조건을
+            확인하세요.
+          </p>
         </Card>
       </div>
     </div>
