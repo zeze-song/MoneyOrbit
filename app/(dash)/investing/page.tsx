@@ -12,6 +12,7 @@ import type { AccountType, AssetClass } from "@/lib/types";
 import { AccountBadge } from "@/components/AccountBadge";
 import { EmptyState } from "@/components/EmptyState";
 import { PriceFreshness } from "@/components/PriceFreshness";
+import { PricesLoading, Skeleton } from "@/components/Loading";
 
 const CLASS_COLOR: Record<AssetClass, string> = {
   growth: "var(--c-growth)",
@@ -21,7 +22,7 @@ const CLASS_COLOR: Record<AssetClass, string> = {
 const CASH_COLOR = "var(--c-savings)";
 
 export default function InvestingPage() {
-  const { portfolio: p, fx } = usePortfolio();
+  const { portfolio: p, fx, settled } = usePortfolio();
   const [filter, setFilter] = useState<AccountType | "전체">("전체");
 
   const summaries = accountSummaries(p, fx.rate);
@@ -88,6 +89,13 @@ export default function InvestingPage() {
         <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-center">
           <div>
             <p className="text-sm text-fg-2">투자 합계{filter === "전체" ? "" : ` · ${filter}`}</p>
+            {!settled ? (
+              <>
+                <Skeleton className="mt-2 h-14 w-56" />
+                <PricesLoading className="mt-3" />
+              </>
+            ) : (
+            <>
             <p className="num mt-1">
               <span className="text-5xl font-black tracking-tight sm:text-6xl">{Math.round(value / 1e4).toLocaleString("ko-KR")}</span>
               <span className="ml-1 text-2xl font-bold">만원</span>
@@ -105,8 +113,10 @@ export default function InvestingPage() {
                 "종목을 등록하면 수익이 보여요"
               )}
             </p>
+            </>
+            )}
           </div>
-          {value > 0 && (
+          {settled && value > 0 && (
             <div>
               <div className="flex h-3 gap-1 overflow-hidden rounded-full" aria-hidden>
                 {heroParts.map((c) => (
@@ -128,6 +138,7 @@ export default function InvestingPage() {
             </div>
           )}
         </div>
+        {settled && (
         <dl className="grid grid-cols-2 border-t border-line sm:grid-cols-4">
           {[
             { k: "투자 원금", v: manwon(holdCost), sub: "종목 매입 금액" },
@@ -142,6 +153,7 @@ export default function InvestingPage() {
             </div>
           ))}
         </dl>
+        )}
       </section>
 
       {/* 계좌 카드 */}

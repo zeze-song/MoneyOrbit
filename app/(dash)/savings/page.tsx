@@ -2,7 +2,7 @@
 
 import { usePortfolio } from "@/lib/store";
 import { emergencyStatus, installmentStatus, isDeposit, monthlyFlow, savingsTotal } from "@/lib/calc";
-import { manwon, pct, won } from "@/lib/format";
+import { manwon, pct } from "@/lib/format";
 import { Card, Progress, Ring } from "@/components/ui";
 import { SAVINGS_COLOR, savingsByKind } from "@/components/savingsKinds";
 import { EmptyState } from "@/components/EmptyState";
@@ -183,7 +183,7 @@ export default function SavingsPage() {
               {subscription.paidCount}
               <span className="text-base font-medium text-muted">회</span>
             </p>
-            <p className="num text-sm text-fg-2">{won(subscription.balance)}</p>
+            <p className="num text-sm text-fg-2">{manwon(subscription.balance)}</p>
           </div>
           <div className="relative mt-3">
             <Progress value={subscription.paidCount / subMax} height={12} label="청약 납입 회차" />

@@ -18,6 +18,17 @@ export function manwon(n: number, opts: { unit?: boolean } = {}) {
   return `${sign}${nf.format(Math.round(abs))}${suffix ? "원" : ""}`;
 }
 
+/** 읽기 쉬운 원 표기 (반올림 없음): 1억 2,950만원 · 89만 7,900원 · 7,900원 */
+export function koWon(n: number) {
+  const sign = n < 0 ? "-" : "";
+  const abs = Math.round(Math.abs(n));
+  const eok = Math.floor(abs / 1e8);
+  const man = Math.floor((abs % 1e8) / 1e4);
+  const rest = abs % 1e4;
+  const parts = [eok && `${nf.format(eok)}억`, man && `${nf.format(man)}만`, rest && nf.format(rest)].filter(Boolean);
+  return parts.length ? `${sign}${parts.join(" ")}원` : "0원";
+}
+
 /** 차트 축용: 4,500만 / 1.2억 */
 export function axisWon(n: number) {
   if (Math.abs(n) >= 1e8) return `${(n / 1e8).toFixed(1).replace(/\.0$/, "")}억`;

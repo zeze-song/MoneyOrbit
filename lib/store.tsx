@@ -44,6 +44,8 @@ type Store = {
   reset: () => Promise<void>;
   saveSnapshot: (month: string) => void;
   quoteStatus: { loading: boolean; error: string | null };
+  /** 처음 열 때 환율·시세까지 받아 숫자가 자리 잡았는지 (한 번 true면 계속 true) */
+  settled: boolean;
   refreshQuotes: (force?: boolean) => Promise<void>;
   sync: SyncInfo;
   conflict: Conflict | null;
@@ -413,6 +415,7 @@ export function PortfolioProvider({ user, demo = false, children }: { user: Sess
   }, [sync.status, init, save, pull]);
 
   // 실시간 환율 (실패하면 마지막 기록 환율 사용)
+  const [fxDone, setFxDone] = useState(false);
   useEffect(() => {
     let cancelled = false;
     fetch("/api/fx")
@@ -420,7 +423,8 @@ export function PortfolioProvider({ user, demo = false, children }: { user: Sess
       .then((d) => {
         if (!cancelled && d?.rate) setLiveFx({ rate: d.rate, updatedAt: d.updatedAt });
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => !cancelled && setFxDone(true));
     return () => {
       cancelled = true;
     };
@@ -481,9 +485,17 @@ export function PortfolioProvider({ user, demo = false, children }: { user: Sess
 
   const holdingsSig = portfolio.investing.holdings.map((h) => `${h.market}:${h.ticker}`).join(",");
   const quotesReady = hydrated && initTried && !conflict;
+  const [firstQuotesDone, setFirstQuotesDone] = useState(false);
   useEffect(() => {
-    if (quotesReady) refreshQuotes();
+    if (quotesReady) refreshQuotes().finally(() => setFirstQuotesDone(true));
   }, [quotesReady, holdingsSig, refreshQuotes]);
+  // 시세·환율이 늦어도 화면을 오래 막지 않도록 최대 8초
+  const [settleTimeout, setSettleTimeout] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSettleTimeout(true), 8000);
+    return () => clearTimeout(t);
+  }, []);
+  const settled = settleTimeout || (fxDone && firstQuotesDone);
   // 화면이 열려 있는 동안에도 주기적으로 확인
   useEffect(() => {
     if (!quotesReady) return;
@@ -514,9 +526,9 @@ export function PortfolioProvider({ user, demo = false, children }: { user: Sess
   );
 
   const value = useMemo(
-    () => ({ user, demo, portfolio, hydrated, fx, update, replace, reset, saveSnapshot, quoteStatus, refreshQuotes, sync, conflict, resolveConflict, syncNow }),
+    () => ({ user, demo, portfolio, hydrated, fx, update, replace, reset, saveSnapshot, quoteStatus, settled, refreshQuotes, sync, conflict, resolveConflict, syncNow }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user, demo, portfolio, hydrated, fx.rate, fx.live, update, replace, reset, saveSnapshot, quoteStatus, refreshQuotes, sync, conflict, resolveConflict, syncNow]
+    [user, demo, portfolio, hydrated, fx.rate, fx.live, update, replace, reset, saveSnapshot, quoteStatus, settled, refreshQuotes, sync, conflict, resolveConflict, syncNow]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

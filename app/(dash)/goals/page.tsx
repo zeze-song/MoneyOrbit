@@ -13,7 +13,7 @@ import type { Goal, GoalMetric } from "@/lib/types";
 const GOAL_METRICS: GoalMetric[] = ["total", "savings", "investing", "custom"];
 const BASIS: Record<GoalMetric, string> = { total: "총자산 기준", savings: "저축 기준", investing: "투자 평가액 기준", custom: "직접 입력한 금액 기준" };
 
-/** 목표마다 궤도 카드 한 장. 내 집 마련 계획이 있으면 함께 보여줌 (수정은 내 집 마련 화면에서) */
+/** 목표마다 궤도 카드 한 장. 내 집 마련 계획이 있으면 함께 보여줌 (계획은 내 집 마련 화면에서) */
 export default function GoalsPage() {
   const { portfolio: p, update, fx } = usePortfolio();
   const goals = p.goals ?? [];
@@ -22,8 +22,13 @@ export default function GoalsPage() {
   const edit = (id: string, patch: Partial<Goal>) => setGoals((gs) => gs.map((g) => (g.id === id ? { ...g, ...patch } : g)));
   const used = goalCount(p); // 내 집 마련도 목표 1개로 셈
   const full = used >= MAX_GOALS;
+  // 꽉 찼을 때 누르면 왜 안 되는지 알려줌
+  const [notice, setNotice] = useState(false);
   const add = () => {
-    if (full) return;
+    if (full) {
+      setNotice(true);
+      return;
+    }
     const g: Goal = { id: uid("goal"), title: "", metric: "total", target: 0, current: 0, due: "" };
     setGoals((gs) => [...gs, g]);
     setEditing(g.id);
@@ -40,13 +45,25 @@ export default function GoalsPage() {
   return (
     <>
       <PageActions>
-        <span className="hidden text-xs text-fg-2 sm:inline">
+        <span className={`num text-xs ${full ? "font-bold text-neon-amber" : "text-fg-2"}`}>
           {used} / {MAX_GOALS}개
         </span>
-        <button className="btn-primary px-4 py-2" onClick={add} disabled={full} title={full ? `목표는 내 집 마련을 포함해 ${MAX_GOALS}개까지 만들 수 있어요` : undefined}>
+        <button className={`btn-primary px-4 py-2 ${full ? "opacity-50" : ""}`} onClick={add} aria-describedby={full ? "goal-limit" : undefined}>
           목표 추가
         </button>
       </PageActions>
+
+      {notice && full && (
+        <div id="goal-limit" role="status" className="mb-4 flex items-start gap-3 rounded-lg border border-neon-amber/40 bg-neon-amber/10 px-4 py-3 text-sm">
+          <div className="flex-1">
+            <p className="font-bold text-neon-amber">목표는 {MAX_GOALS}개까지예요</p>
+            <p className="mt-0.5 text-fg-2">내 집 마련도 목표 1개로 세요. 쓰지 않는 목표를 지우면 새로 추가할 수 있어요.</p>
+          </div>
+          <button className="text-fg-2 hover:text-fg" onClick={() => setNotice(false)} aria-label="안내 닫기">
+            ✕
+          </button>
+        </div>
+      )}
 
       {used > MAX_GOALS && (
         <p className="mb-4 rounded-lg border border-neon-amber/40 bg-neon-amber/10 px-3 py-2 text-sm text-neon-amber">
@@ -75,7 +92,7 @@ export default function GoalsPage() {
               t={home}
               action={
                 <Link href="/home" className="shrink-0 text-sm font-bold text-accent hover:brightness-125">
-                  수정
+                  계획 보기 →
                 </Link>
               }
             />

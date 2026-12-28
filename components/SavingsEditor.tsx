@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { usePortfolio } from "@/lib/store";
 import { installmentStatus, isDeposit, monthlyFlow, savingsTotal } from "@/lib/calc";
-import { pct } from "@/lib/format";
+import { koWon, manwon, pct } from "@/lib/format";
 import { Field, uid } from "@/components/fields";
 import { PageActions } from "@/components/PageActions";
 import { AutoSaveNote, Sheet } from "@/components/Sheet";
@@ -15,7 +15,7 @@ type Kind = SavingsKind;
 const COLOR = SAVINGS_COLOR;
 const EMERGENCY = "emergency";
 const SUBSCRIPTION = "subscription";
-const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+const won = koWon;
 
 type RowItem = { id: string; kind: Kind; name: string; sub: string; monthly: number | null; balance: number };
 
@@ -34,8 +34,17 @@ export function SavingsEditor() {
     const today = new Date().toLocaleDateString("sv-SE");
     const x: Installment = { id: uid(deposit ? "dep" : "ins"), name: "", bank: "", monthly: 0, balance: 0, rate: 3, startDate: today, maturityDate: today };
     if (deposit) x.kind = "deposit";
+    setEditing(null);
+    setAdding(x);
+  };
+  // 추가는 따로 적어 두었다가, 이름과 금액을 넣고 "추가"를 눌러야 목록에 들어감 (빈 항목이 남지 않게)
+  const [adding, setAdding] = useState<Installment | null>(null);
+  const canAdd = !!adding && adding.name.trim() !== "" && (adding.balance > 0 || adding.monthly > 0);
+  const commitAdd = () => {
+    if (!adding || !canAdd) return;
+    const x = { ...adding, name: adding.name.trim() };
     setSavings((s) => ({ ...s, installments: [...s.installments, x] }));
-    setEditing(x.id);
+    setAdding(null);
   };
 
   const rows: RowItem[] = [
@@ -58,7 +67,7 @@ export function SavingsEditor() {
   const byKind = savingsByKind(p);
 
   const ins = installments.find((x) => x.id === editing);
-  const open = !!ins || editing === EMERGENCY || editing === SUBSCRIPTION;
+  const open = !!ins || !!adding || editing === EMERGENCY || editing === SUBSCRIPTION;
   const close = () => setEditing(null);
 
   return (
@@ -79,8 +88,8 @@ export function SavingsEditor() {
           <div>
             <p className="text-sm text-fg-2">저축 합계</p>
             <p className="num mt-1">
-              <span className="text-4xl font-black sm:text-5xl">{total.toLocaleString("ko-KR")}</span>
-              <span className="ml-1 text-xl font-bold">원</span>
+              <span className="text-5xl font-black tracking-tight sm:text-6xl">{Math.round(total / 1e4).toLocaleString("ko-KR")}</span>
+              <span className="ml-1 text-2xl font-bold">만원</span>
             </p>
           </div>
           <p className="text-sm text-fg-2">
@@ -131,7 +140,10 @@ export function SavingsEditor() {
               {rows.map((r) => (
                 <tr
                   key={r.id}
-                  onClick={() => setEditing(r.id)}
+                  onClick={() => {
+                    setAdding(null);
+                    setEditing(r.id);
+                  }}
                   className={`cursor-pointer border-b border-line last:border-0 transition ${r.id === editing ? "bg-white/[0.06]" : "hover:bg-white/[0.03]"}`}
                 >
                   <td className="px-4 py-3.5 sm:px-5">
@@ -157,6 +169,7 @@ export function SavingsEditor() {
                       className="font-bold text-accent hover:brightness-125"
                       onClick={(e) => {
                         e.stopPropagation();
+                        setAdding(null);
                         setEditing(r.id);
                       }}
                     >
@@ -169,38 +182,33 @@ export function SavingsEditor() {
           </table>
         </section>
 
+        {adding && (
+          <Sheet title={isDeposit(adding) ? "예금 추가" : "적금 추가"} side onClose={() => setAdding(null)}>
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                commitAdd();
+              }}
+            >
+              <InstallmentFields value={adding} onChange={(fn) => setAdding((a) => a && fn(a))} autoFocus />
+              <p className="text-sm text-fg-2">상품명과 {isDeposit(adding) ? "맡긴 금액" : "잔액이나 월 납입"}을 넣으면 추가할 수 있어요.</p>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button type="button" className="btn" onClick={() => setAdding(null)}>
+                  취소
+                </button>
+                <button type="submit" className="btn-primary disabled:opacity-40" disabled={!canAdd}>
+                  추가
+                </button>
+              </div>
+            </form>
+          </Sheet>
+        )}
+
         {ins && (
           <Sheet title={isDeposit(ins) ? "예금 수정" : "적금 수정"} side onClose={close}>
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="상품명" text value={ins.name} onChange={(v) => editInstallment(ins.id, (x) => ({ ...x, name: v }))} />
-                <Field label="은행" text value={ins.bank} onChange={(v) => editInstallment(ins.id, (x) => ({ ...x, bank: v }))} />
-                {isDeposit(ins) ? (
-                  <Field label="맡긴 금액 (원)" value={ins.balance} onChange={(v) => editInstallment(ins.id, (x) => ({ ...x, balance: v }))} />
-                ) : (
-                  <>
-                    <Field label="현재 잔액 (원)" value={ins.balance} onChange={(v) => editInstallment(ins.id, (x) => touchAutoPay({ ...x, balance: v }))} />
-                    <Field label="월 납입 (원)" value={ins.monthly} onChange={(v) => editInstallment(ins.id, (x) => ({ ...x, monthly: v }))} />
-                  </>
-                )}
-                <Field label="금리 %" decimal value={ins.rate} onChange={(v) => editInstallment(ins.id, (x) => ({ ...x, rate: v }))} />
-                {!isDeposit(ins) && <div />}
-                <Field label="가입일" text type="date" value={ins.startDate} onChange={(v) => editInstallment(ins.id, (x) => ({ ...x, startDate: v }))} />
-                <Field label="만기일" text type="date" value={ins.maturityDate} onChange={(v) => editInstallment(ins.id, (x) => ({ ...x, maturityDate: v }))} />
-              </div>
-              {isDeposit(ins) ? (
-                <p className="rounded-lg border border-line bg-white/[0.02] px-3 py-2 text-sm text-fg-2">
-                  만기에 받을 돈 약 <b className="num text-fg">{won(installmentStatus(ins).maturityEstimate)}</b>
-                  <span className="text-xs text-muted"> (단리·세전)</span>
-                </p>
-              ) : (
-                <AutoPayControl
-                  value={ins.autoPay}
-                  startDate={ins.startDate}
-                  effect="잔액 +월 납입 (만기일까지)"
-                  onChange={(a) => editInstallment(ins.id, (x) => ({ ...x, autoPay: a }))}
-                />
-              )}
+              <InstallmentFields value={ins} onChange={(fn) => editInstallment(ins.id, fn)} />
               <AutoSaveNote />
               <div className="flex items-center justify-between gap-3 pt-1">
                 <button
@@ -265,6 +273,39 @@ export function SavingsEditor() {
           </Sheet>
         )}
       </div>
+    </>
+  );
+}
+
+/** 예금·적금 입력 칸 */
+function InstallmentFields({ value: v, onChange, autoFocus }: { value: Installment; onChange: (fn: (i: Installment) => Installment) => void; autoFocus?: boolean }) {
+  const dep = isDeposit(v);
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="상품명" text value={v.name} autoFocus={autoFocus} placeholder={dep ? "예: 정기예금" : "예: 청년도약계좌"} onChange={(x) => onChange((i) => ({ ...i, name: x }))} />
+        <Field label="은행" text value={v.bank} onChange={(x) => onChange((i) => ({ ...i, bank: x }))} />
+        {dep ? (
+          <Field label="맡긴 금액 (원)" value={v.balance} onChange={(x) => onChange((i) => ({ ...i, balance: x }))} />
+        ) : (
+          <>
+            <Field label="현재 잔액 (원)" value={v.balance} onChange={(x) => onChange((i) => touchAutoPay({ ...i, balance: x }))} />
+            <Field label="월 납입 (원)" value={v.monthly} onChange={(x) => onChange((i) => ({ ...i, monthly: x }))} />
+          </>
+        )}
+        <Field label="금리 %" decimal value={v.rate} onChange={(x) => onChange((i) => ({ ...i, rate: x }))} />
+        {!dep && <div />}
+        <Field label="가입일" text type="date" value={v.startDate} onChange={(x) => onChange((i) => ({ ...i, startDate: x }))} />
+        <Field label="만기일" text type="date" value={v.maturityDate} onChange={(x) => onChange((i) => ({ ...i, maturityDate: x }))} />
+      </div>
+      {dep ? (
+        <p className="rounded-lg border border-line bg-white/[0.02] px-3 py-2 text-sm text-fg-2">
+          만기에 받을 돈 약 <b className="num text-fg">{manwon(installmentStatus(v).maturityEstimate)}</b>
+          <span className="text-xs text-muted"> (단리·세전)</span>
+        </p>
+      ) : (
+        <AutoPayControl value={v.autoPay} startDate={v.startDate} effect="잔액 +월 납입 (만기일까지)" onChange={(a) => onChange((i) => ({ ...i, autoPay: a }))} />
+      )}
     </>
   );
 }

@@ -10,6 +10,7 @@ import { AutoSaveNote, Sheet } from "@/components/Sheet";
 import { AccountBadge } from "@/components/AccountBadge";
 import { SymbolSearch } from "@/components/SymbolSearch";
 import { PriceFreshness } from "@/components/PriceFreshness";
+import { PricesLoading, Skeleton } from "@/components/Loading";
 import { applyQuotes, fetchQuotes, guessAssetClass, type SymbolHit } from "@/lib/quotes";
 import type { AccountType, AssetClass, Holding, InvestAccount, Portfolio, Trade } from "@/lib/types";
 
@@ -21,7 +22,7 @@ const CLASS: { key: AssetClass | "cash"; label: string; color: string }[] = [
 ];
 const DEFAULT_NAME: Record<AccountType, string> = { 일반: "일반 위탁계좌", CMA: "CMA", 연금저축: "연금저축펀드", IRP: "개인형 IRP", ISA: "ISA 중개형" };
 const PENSION: AccountType[] = ["IRP", "ISA", "연금저축"];
-const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+const won = manwon;
 const retClass = (n: number) => (n > 0.05 ? "text-up" : n < -0.05 ? "text-down" : "text-fg-2");
 
 type Editing = { kind: "account" | "holding" | "add"; id: string } | null;
@@ -29,7 +30,7 @@ type Investing = Portfolio["investing"];
 
 /** 내 정보 입력 › 투자: 계좌별 종목 표 + 수정 패널(모바일은 아래 시트). 바꾸면 바로 저장 */
 export function InvestingEditor() {
-  const { portfolio: p, update, fx } = usePortfolio();
+  const { portfolio: p, update, fx, settled } = usePortfolio();
   const { accounts, holdings } = p.investing;
   const [editing, setEditing] = useState<Editing>(null);
   const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
@@ -125,10 +126,17 @@ export function InvestingEditor() {
       <section className="card overflow-hidden">
         <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-center">
           <div>
-            <p className="text-sm text-fg-2">투자 평가금액</p>
+            <p className="text-sm text-fg-2">투자 합계</p>
+            {!settled ? (
+              <>
+                <Skeleton className="mt-2 h-12 w-64" />
+                <PricesLoading className="mt-3" />
+              </>
+            ) : (
+            <>
             <p className="num mt-1">
-              <span className="text-4xl font-black sm:text-5xl">{Math.round(all.value).toLocaleString("ko-KR")}</span>
-              <span className="ml-1 text-xl font-bold">원</span>
+              <span className="text-5xl font-black tracking-tight sm:text-6xl">{Math.round(all.value / 1e4).toLocaleString("ko-KR")}</span>
+              <span className="ml-1 text-2xl font-bold">만원</span>
             </p>
             <p className="mt-2 text-sm text-fg-2">
               {all.cost - all.cash > 0 ? (
@@ -146,8 +154,10 @@ export function InvestingEditor() {
                 </>
               )}
             </p>
+            </>
+            )}
           </div>
-          {byClass.length > 0 && (
+          {settled && byClass.length > 0 && (
             <div>
               <div className="flex h-3 gap-1 overflow-hidden rounded-full" aria-hidden>
                 {byClass.map((c) => (

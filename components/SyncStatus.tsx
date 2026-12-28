@@ -117,18 +117,7 @@ export function SyncMenu() {
 export function SyncBanner() {
   const { sync, conflict, resolveConflict, portfolio, syncNow } = usePortfolio();
 
-  if (sync.status === "demo") {
-    return (
-      <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-violet/40 bg-violet/10 p-3 text-sm">
-        <p className="flex-1 text-fg-2">
-          <b className="text-fg">데모 둘러보기 중이에요.</b> 모든 숫자는 가짜 데이터라 마음껏 바꿔 봐도 돼요. 바꾼 내용은 저장되지 않아요.
-        </p>
-        <a href="/auth/google" className="btn-primary px-3 py-1.5 text-xs">
-          내 데이터로 시작하기
-        </a>
-      </div>
-    );
-  }
+  if (sync.status === "demo") return <DemoBanner />;
 
   if (conflict) {
     const remoteDate = conflict.remote.updatedAt || conflict.remoteTime.slice(0, 10);
@@ -196,5 +185,38 @@ function Avatar({ name, picture, size = "sm" }: { name: string; picture?: string
     >
       {name.slice(0, 1)}
     </span>
+  );
+}
+
+/** 데모 안내: 한 줄, 닫으면 이번 둘러보기 동안 다시 안 보임 (위쪽 "데모 · 저장 안 됨" 표시는 남음) */
+const DEMO_BANNER_KEY = "moneyorbit.demo-banner-closed";
+function DemoBanner() {
+  const [closed, setClosed] = useState(false);
+  useEffect(() => setClosed(sessionStorage.getItem(DEMO_BANNER_KEY) === "1"), []);
+  if (closed) return null;
+  return (
+    <div className="mb-4 flex items-center gap-2 rounded-xl border border-violet/40 bg-violet/10 py-1.5 pl-3 pr-1.5 text-sm">
+      <p className="min-w-0 flex-1 truncate text-fg-2">
+        <b className="text-fg">데모</b>
+        <span className="sm:hidden"> · 가짜 데이터, 저장 안 돼요</span>
+        <span className="hidden sm:inline"> 둘러보기 중이에요. 가짜 데이터라 마음껏 바꿔 봐도 되고, 바꾼 내용은 저장되지 않아요.</span>
+      </p>
+      <a href="/auth/google" className="btn-primary shrink-0 px-2.5 py-1 text-xs">
+        <span className="sm:hidden">내 데이터로</span>
+        <span className="hidden sm:inline">내 데이터로 시작하기</span>
+      </a>
+      <button
+        className="shrink-0 rounded-md p-1.5 text-fg-2 hover:bg-white/[0.06] hover:text-fg"
+        aria-label="데모 안내 닫기"
+        onClick={() => {
+          sessionStorage.setItem(DEMO_BANNER_KEY, "1");
+          setClosed(true);
+        }}
+      >
+        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+      </button>
+    </div>
   );
 }

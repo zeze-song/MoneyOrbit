@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { koWon } from "@/lib/format";
 
 // 입력 화면 공용 부품: 카드 안 묶음(Row), 글자·숫자 입력(Field)
 
@@ -28,8 +29,8 @@ export function Row({ title, onRemove, children }: { title?: string; onRemove?: 
 }
 
 export type FieldProps =
-  | { label: string; value: string; text: true; type?: string; onChange: (v: string) => void; decimal?: never }
-  | { label: string; value: number; text?: false; type?: never; decimal?: boolean; onChange: (v: number) => void };
+  | { label: string; value: string; text: true; type?: string; autoFocus?: boolean; placeholder?: string; onChange: (v: string) => void; decimal?: never }
+  | { label: string; value: number; text?: false; type?: never; autoFocus?: boolean; placeholder?: string; decimal?: boolean; onChange: (v: number) => void };
 
 export function Field(props: FieldProps) {
   const { label } = props;
@@ -37,15 +38,22 @@ export function Field(props: FieldProps) {
     return (
       <label className="block">
         <span className="label">{label}</span>
-        <input className="input mt-1" type={props.type ?? "text"} value={props.value} onChange={(e) => props.onChange(e.target.value)} />
+        <input
+          className="input mt-1"
+          type={props.type ?? "text"}
+          value={props.value}
+          autoFocus={props.autoFocus}
+          placeholder={props.placeholder}
+          onChange={(e) => props.onChange(e.target.value)}
+        />
       </label>
     );
   }
-  return <NumberField label={label} value={props.value} decimal={props.decimal} onChange={props.onChange} />;
+  return <NumberField label={label} value={props.value} decimal={props.decimal} autoFocus={props.autoFocus} onChange={props.onChange} />;
 }
 
-/** 금액 입력: 천 단위 콤마 표시, 숫자만 저장 */
-export function NumberField({ label, value, decimal, onChange }: { label: string; value: number; decimal?: boolean; onChange: (v: number) => void }) {
+/** 금액 입력: 천 단위 콤마 표시 + 아래에 읽기 쉬운 값(170만원), 숫자만 저장 */
+export function NumberField({ label, value, decimal, autoFocus, onChange }: { label: string; value: number; decimal?: boolean; autoFocus?: boolean; onChange: (v: number) => void }) {
   const [focused, setFocused] = useState(false);
   const [text, setText] = useState("");
   const display = focused ? text : decimal ? String(value) : value.toLocaleString("ko-KR");
@@ -55,6 +63,7 @@ export function NumberField({ label, value, decimal, onChange }: { label: string
       <input
         className="input num mt-1 text-right font-medium"
         inputMode={decimal ? "decimal" : "numeric"}
+        autoFocus={autoFocus}
         value={display}
         onFocus={() => {
           setFocused(true);
@@ -68,6 +77,8 @@ export function NumberField({ label, value, decimal, onChange }: { label: string
           onChange(Number.isFinite(n) ? n : 0);
         }}
       />
+      {/* 금액은 읽기 쉬운 값을 함께: 1,700,000 → 170만원 */}
+      {!decimal && value >= 10000 && <span className="num mt-1 block text-right text-xs text-fg-2">{koWon(value)}</span>}
     </label>
   );
 }

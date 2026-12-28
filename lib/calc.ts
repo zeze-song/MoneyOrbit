@@ -453,6 +453,8 @@ export type AlertItem = {
   remain: string; // 남은 기간 표기
   progress: number | null; // 0~1
   level: AlertLevel;
+  /** 30일 안에 챙겨야 하는 일인지 (알림 숫자는 이것만 셈) */
+  urgent: boolean;
   href: string;
 };
 
@@ -461,7 +463,10 @@ export function buildAlerts(p: Portfolio, today = new Date()): AlertItem[] {
   const now = currentMonth(today);
 
   if (!p.history.some((h) => h.month === now)) {
-    out.push({ id: "record", title: "이번 달 자산 기록이 아직 없어요", kind: "기록", remain: "이번 달", progress: null, level: "보통", href: "/history" });
+    // 월말 일주일 안에 들어오면 급한 일로
+    const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+    const left = lastDay - today.getDate();
+    out.push({ id: "record", title: "이번 달 자산 기록이 아직 없어요", kind: "기록", remain: left <= 7 ? `${left}일 남음` : "이번 달", progress: null, level: "보통", urgent: left <= 7, href: "/history" });
   }
 
   p.savings.installments.forEach((i) => {
@@ -474,6 +479,7 @@ export function buildAlerts(p: Portfolio, today = new Date()): AlertItem[] {
         remain: `D-${s.dDay}`,
         progress: s.progress,
         level: s.dDay <= 60 ? "높음" : s.dDay <= 180 ? "보통" : "낮음",
+        urgent: s.dDay <= 30,
         href: "/savings",
       });
     }
@@ -488,6 +494,7 @@ export function buildAlerts(p: Portfolio, today = new Date()): AlertItem[] {
       remain: `${Math.round((em.target - p.savings.emergency.balance) / 1e4).toLocaleString("ko-KR")}만 부족`,
       progress: em.ratio,
       level: em.ratio < 0.5 ? "높음" : "보통",
+      urgent: false,
       href: "/savings",
     });
   }
@@ -502,6 +509,7 @@ export function buildAlerts(p: Portfolio, today = new Date()): AlertItem[] {
     remain: sim.gap === 0 ? "마련 가능" : late > 0 ? `${Number.isFinite(late) ? late + "개월 지연" : "시점 미정"}` : `${monthsBetween(now, sim.readyMonth!)}개월 후`,
     progress: p.home.targetPrice ? Math.min(1, (seed.total + sim.loan) / p.home.targetPrice) : 0,
     level: sim.gap === 0 ? "낮음" : late > 0 ? "높음" : "보통",
+    urgent: false,
     href: "/home",
   });
 
@@ -516,12 +524,14 @@ export function buildAlerts(p: Portfolio, today = new Date()): AlertItem[] {
         remain: m === 0 ? "이번 달" : `${m}개월 이내`,
         progress: null,
         level: m <= 3 ? "높음" : m <= 6 ? "보통" : "낮음",
+        urgent: m === 0,
         href: "/home",
       });
     });
 
   const order: Record<AlertLevel, number> = { 높음: 0, 보통: 1, 낮음: 2 };
-  return out.sort((a, b) => order[a.level] - order[b.level]);
+  // 급한 일 먼저, 그다음 중요도 순
+  return out.sort((a, b) => Number(b.urgent) - Number(a.urgent) || order[a.level] - order[b.level]);
 }
 
 /** 아무 데이터도 입력하지 않은 상태인지 */

@@ -3,18 +3,60 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePortfolio } from "@/lib/store";
-import { GOAL_METRIC_LABEL, MAX_GOALS, buildAlerts, currentMonth, goalTrack, homeTrack, investingSummary, isEmptyPortfolio, monthsBetween, savingsTotal, trendSeries, type AlertItem, type GoalKind, type Track } from "@/lib/calc";
+import { GOAL_METRIC_LABEL, MAX_GOALS, buildAlerts, monthlyFlow, currentMonth, goalTrack, homeTrack, investingSummary, isEmptyPortfolio, monthsBetween, savingsTotal, trendSeries, type AlertItem, type GoalKind, type Track } from "@/lib/calc";
 import { OrbitPath, StatusLine, toneClass, trackStatus } from "@/components/Orbit";
 import { manwon, pct, ymLong } from "@/lib/format";
 import { GrowthLineChart } from "@/components/charts/TrendChart";
 import { Delta } from "@/components/ui";
 import { Welcome } from "@/components/Welcome";
 import { PriceFreshness } from "@/components/PriceFreshness";
+import { PricesLoading, Skeleton } from "@/components/Loading";
 
 export default function Dashboard() {
-  const { portfolio: p } = usePortfolio();
+  const { portfolio: p, settled } = usePortfolio();
   if (isEmptyPortfolio(p)) return <Welcome />;
+  if (!settled) return <DashboardLoading />;
   return <DashboardBody />;
+}
+
+/** 시세·환율을 받는 동안: 숫자 대신 뼈대 (금액이 바뀌어 보이지 않게) */
+function DashboardLoading() {
+  return (
+    <div className="space-y-4" aria-busy="true">
+      <section className="card overflow-hidden">
+        <div className="grid lg:grid-cols-[2fr_3fr]">
+          <div className="flex flex-col gap-6 p-5 sm:p-7">
+            <div>
+              <p className="text-sm text-fg-2">총자산</p>
+              <Skeleton className="mt-2 h-14 w-56" />
+              <PricesLoading className="mt-4" />
+            </div>
+            <Skeleton className="h-20 w-full" />
+            <div className="mt-auto">
+              <Skeleton className="h-2.5 w-full rounded-full" />
+              <Skeleton className="mt-3 h-4 w-48" />
+            </div>
+          </div>
+          <div className="border-t border-line p-5 sm:p-7 lg:border-l lg:border-t-0">
+            <Skeleton className="h-7 w-64" />
+            <Skeleton className="mt-6 h-40 w-full" />
+            <Skeleton className="mt-6 h-5 w-3/4" />
+          </div>
+        </div>
+      </section>
+      <div className="grid gap-4 lg:grid-cols-[2fr_3fr]">
+        <section className="card card-pad">
+          <Skeleton className="h-5 w-28" />
+          <Skeleton className="mt-6 h-12 w-full" />
+          <Skeleton className="mt-3 h-12 w-full" />
+        </section>
+        <section className="card card-pad">
+          <Skeleton className="h-5 w-48" />
+          <Skeleton className="mt-6 h-40 w-full" />
+        </section>
+      </div>
+    </div>
+  );
 }
 
 // 한눈에: 총자산과 목표까지의 궤도 → 이번 달 할 일 → 1년 동안의 변화
@@ -26,6 +68,9 @@ function DashboardBody() {
   const series = trendSeries(p, fx.rate);
   const prev = series.length > 1 ? series[series.length - 2] : null;
   const todos = buildAlerts(p).slice(0, 3);
+  // 한 달 흐름: 매달 모으는 돈 · 고정지출 · 1년 뒤
+  const flow = monthlyFlow(p);
+  const fixed = (p.expenses ?? []).reduce((s, x) => s + x.amount, 0);
 
   // 1년 동안의 변화: 최근 13개 지점(12개월 전 ~ 지금)
   const year = series.slice(-13);
@@ -54,6 +99,17 @@ function DashboardBody() {
                 )}
               </p>
             </div>
+            {/* 좁은 화면은 3칸 한 줄, 넓은 화면은 설명을 붙여 세 줄 */}
+            <dl className="grid grid-cols-3 gap-2 rounded-xl border border-line bg-white/[0.02] p-3 sm:p-4 lg:grid-cols-1 lg:gap-0 lg:divide-y lg:divide-line lg:p-0">
+              <MiniStat label="매달 모으는 돈" value={manwon(flow.total)} sub={`저축 ${manwon(flow.installments + flow.subscription)} · 투자 ${manwon(flow.investing)}`} href="/record?tab=savings" />
+              <MiniStat
+                label="월 고정지출"
+                value={fixed ? manwon(fixed) : "미입력"}
+                sub={fixed && p.profile.monthlyIncome ? `월급의 ${pct((fixed / p.profile.monthlyIncome) * 100, 0)}` : "월세·통신·구독 등"}
+                href="/record?tab=expenses"
+              />
+              <MiniStat label="1년 뒤 예상" value={manwon(total + flow.total * 12)} sub="지금 자산 + 1년 동안 모을 돈 (수익 제외)" />
+            </dl>
             <div className="mt-auto">
               <div className="flex h-2.5 gap-1 overflow-hidden rounded-full" aria-hidden>
                 {savings > 0 && <div className="rounded-full bg-savings" style={{ width: `${(savings / total) * 100}%` }} />}
@@ -235,6 +291,28 @@ function GoalOrbit() {
           {it.key === "home" ? "계획 조정하기" : "목표 보기"}
         </Link>
       </div>
+    </div>
+  );
+}
+
+function MiniStat({ label, value, sub, href }: { label: string; value: string; sub: string; href?: string }) {
+  const cls = "min-w-0 lg:flex lg:items-center lg:justify-between lg:gap-4 lg:px-4 lg:py-3.5";
+  const body = (
+    <>
+      <div className="min-w-0">
+        <dt className="truncate text-xs text-fg-2 lg:text-sm">{label}</dt>
+        <p className="hidden truncate text-xs text-muted lg:block">{sub}</p>
+      </div>
+      <dd className="num mt-1 truncate text-base font-bold sm:text-lg lg:mt-0 lg:shrink-0">{value}</dd>
+    </>
+  );
+  return href ? (
+    <Link href={href} className={`${cls} rounded-lg transition hover:bg-white/[0.03] [&_dd]:hover:text-accent`}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls} title={sub}>
+      {body}
     </div>
   );
 }

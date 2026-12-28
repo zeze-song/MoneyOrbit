@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { usePortfolio } from "@/lib/store";
-import { pct } from "@/lib/format";
+import { koWon, pct } from "@/lib/format";
+import { BigWon } from "@/components/BigWon";
 import { Field, uid } from "@/components/fields";
 import { PageActions } from "@/components/PageActions";
 import { AutoSaveNote, Sheet } from "@/components/Sheet";
@@ -19,7 +20,7 @@ const CATEGORIES: { key: ExpenseCategory; color: string }[] = [
 ];
 const COLOR = Object.fromEntries(CATEGORIES.map((c) => [c.key, c.color])) as Record<ExpenseCategory, string>;
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
-const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+const won = koWon;
 const dayText = (d: number) => (d ? `매월 ${d}일` : "미정");
 
 /** 내 정보 입력 › 월 고정지출: 표로 보고, 수정은 옆 패널(모바일은 아래 시트). 바꾸면 바로 저장 */
@@ -29,10 +30,18 @@ export function ExpensesEditor() {
   const [editing, setEditing] = useState<string | null>(null);
   const setList = (fn: (x: FixedExpense[]) => FixedExpense[]) => update((q) => ({ ...q, expenses: fn(q.expenses ?? []) }));
   const edit = (id: string, patch: Partial<FixedExpense>) => setList((xs) => xs.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  // 추가는 따로 적어 두었다가, 이름과 금액을 넣고 "추가"를 눌러야 목록에 들어감 (빈 지출이 남지 않게)
+  const [adding, setAdding] = useState<FixedExpense | null>(null);
   const add = () => {
-    const x: FixedExpense = { id: uid("exp"), name: "", category: "기타", amount: 0, day: 0 };
+    setEditing(null);
+    setAdding({ id: uid("exp"), name: "", category: "기타", amount: 0, day: 0 });
+  };
+  const canAdd = !!adding && adding.name.trim() !== "" && adding.amount > 0;
+  const commitAdd = () => {
+    if (!adding || !canAdd) return;
+    const x = { ...adding, name: adding.name.trim() };
     setList((xs) => [...xs, x]);
-    setEditing(x.id);
+    setAdding(null);
   };
 
   const total = list.reduce((s, x) => s + x.amount, 0);
@@ -56,10 +65,7 @@ export function ExpensesEditor() {
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
           <div>
             <p className="text-sm text-fg-2">한 달 고정지출</p>
-            <p className="num mt-1">
-              <span className="text-4xl font-black sm:text-5xl">{total.toLocaleString("ko-KR")}</span>
-              <span className="ml-1 text-xl font-bold">원</span>
-            </p>
+            <BigWon value={total} className="mt-1" />
           </div>
           <p className="text-sm text-fg-2">
             {income > 0 ? (
@@ -91,7 +97,7 @@ export function ExpensesEditor() {
         )}
       </section>
 
-      <div className={`grid items-start gap-4 ${current ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : ""}`}>
+      <div className={`grid items-start gap-4 ${current || adding ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : ""}`}>
         <section className="card overflow-hidden">
           {rows.length === 0 ? (
             <div className="px-6 py-12 text-center">
@@ -118,7 +124,10 @@ export function ExpensesEditor() {
                 {rows.map((x) => (
                   <tr
                     key={x.id}
-                    onClick={() => setEditing(x.id)}
+                    onClick={() => {
+                      setAdding(null);
+                      setEditing(x.id);
+                    }}
                     className={`cursor-pointer border-b border-line last:border-0 transition ${x.id === editing ? "bg-white/[0.06]" : "hover:bg-white/[0.03]"}`}
                   >
                     <td className="px-4 py-3.5 sm:px-5">
@@ -142,6 +151,7 @@ export function ExpensesEditor() {
                         className="font-bold text-accent hover:brightness-125"
                         onClick={(e) => {
                           e.stopPropagation();
+                          setAdding(null);
                           setEditing(x.id);
                         }}
                       >
@@ -155,34 +165,33 @@ export function ExpensesEditor() {
           )}
         </section>
 
+        {adding && (
+          <Sheet title="지출 추가" side onClose={() => setAdding(null)}>
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                commitAdd();
+              }}
+            >
+              <ExpenseFields value={adding} onChange={(patch) => setAdding((a) => a && { ...a, ...patch })} autoFocus />
+              <p className="text-sm text-fg-2">이름과 월 금액을 넣으면 추가할 수 있어요.</p>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button type="button" className="btn" onClick={() => setAdding(null)}>
+                  취소
+                </button>
+                <button type="submit" className="btn-primary disabled:opacity-40" disabled={!canAdd}>
+                  추가
+                </button>
+              </div>
+            </form>
+          </Sheet>
+        )}
+
         {current && (
           <Sheet title="지출 수정" side onClose={() => setEditing(null)}>
             <div className="space-y-4">
-              <Field label="항목" text value={current.name} onChange={(v) => edit(current.id, { name: v })} />
-              <Field label="월 금액 (원)" value={current.amount} onChange={(v) => edit(current.id, { amount: v })} />
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block">
-                  <span className="label">분류</span>
-                  <select className="input mt-1" value={current.category} onChange={(e) => edit(current.id, { category: e.target.value as ExpenseCategory })}>
-                    {CATEGORIES.map((c) => (
-                      <option key={c.key} value={c.key}>
-                        {c.key}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block">
-                  <span className="label">결제일</span>
-                  <select className="input mt-1" value={current.day} onChange={(e) => edit(current.id, { day: Number(e.target.value) })}>
-                    <option value={0}>미정</option>
-                    {DAYS.map((d) => (
-                      <option key={d} value={d}>
-                        매월 {d}일
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
+              <ExpenseFields value={current} onChange={(patch) => edit(current.id, patch)} />
               <AutoSaveNote />
               <div className="flex items-center justify-between gap-3 pt-1">
                 <button
@@ -202,6 +211,39 @@ export function ExpensesEditor() {
             </div>
           </Sheet>
         )}
+      </div>
+    </>
+  );
+}
+
+/** 지출 입력 칸: 항목 · 월 금액 · 분류 · 결제일 */
+function ExpenseFields({ value: v, onChange, autoFocus }: { value: FixedExpense; onChange: (patch: Partial<FixedExpense>) => void; autoFocus?: boolean }) {
+  return (
+    <>
+      <Field label="항목" text value={v.name} autoFocus={autoFocus} placeholder="예: 월세, 휴대폰 요금" onChange={(x) => onChange({ name: x })} />
+      <Field label="월 금액 (원)" value={v.amount} onChange={(x) => onChange({ amount: x })} />
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block">
+          <span className="label">분류</span>
+          <select className="input mt-1" value={v.category} onChange={(e) => onChange({ category: e.target.value as ExpenseCategory })}>
+            {CATEGORIES.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.key}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="label">결제일</span>
+          <select className="input mt-1" value={v.day} onChange={(e) => onChange({ day: Number(e.target.value) })}>
+            <option value={0}>미정</option>
+            {DAYS.map((d) => (
+              <option key={d} value={d}>
+                매월 {d}일
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
     </>
   );
