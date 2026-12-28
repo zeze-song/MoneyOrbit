@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { usePortfolio } from "@/lib/store";
 import { installmentStatus, isDeposit, monthlyFlow, savingsTotal } from "@/lib/calc";
-import { koWon, manwon, pct } from "@/lib/format";
+import { eulReul, manwon, pct } from "@/lib/format";
+import { toast, toastUndo, useFlash } from "@/components/Toast";
 import { Field, uid } from "@/components/fields";
 import { PageActions } from "@/components/PageActions";
 import { AutoSaveNote, Sheet } from "@/components/Sheet";
@@ -13,9 +14,10 @@ import type { Emergency, HousingSubscription, Installment } from "@/lib/types";
 
 type Kind = SavingsKind;
 const COLOR = SAVINGS_COLOR;
-const EMERGENCY = "emergency";
-const SUBSCRIPTION = "subscription";
-const won = koWon;
+export const EMERGENCY = "emergency";
+export const SUBSCRIPTION = "subscription";
+// 자산은 만원 단위로 (저축 화면과 같게)
+const won = manwon;
 
 type RowItem = { id: string; kind: Kind; name: string; sub: string; monthly: number | null; balance: number };
 
@@ -26,10 +28,7 @@ export function SavingsEditor() {
   const [editing, setEditing] = useState<string | null>(null);
 
   const setSavings = (fn: (s: typeof p.savings) => typeof p.savings) => update((q) => ({ ...q, savings: fn(q.savings) }));
-  const editInstallment = (id: string, fn: (i: Installment) => Installment) =>
-    setSavings((s) => ({ ...s, installments: s.installments.map((x) => (x.id === id ? fn(x) : x)) }));
-  const editEmergency = (patch: Partial<Emergency>) => setSavings((s) => ({ ...s, emergency: { ...s.emergency, ...patch } }));
-  const editSubscription = (fn: (x: HousingSubscription) => HousingSubscription) => setSavings((s) => ({ ...s, subscription: fn(s.subscription) }));
+  const [flash, setFlash] = useFlash();
   const add = (deposit: boolean) => {
     const today = new Date().toLocaleDateString("sv-SE");
     const x: Installment = { id: uid(deposit ? "dep" : "ins"), name: "", bank: "", monthly: 0, balance: 0, rate: 3, startDate: today, maturityDate: today };
@@ -45,6 +44,8 @@ export function SavingsEditor() {
     const x = { ...adding, name: adding.name.trim() };
     setSavings((s) => ({ ...s, installments: [...s.installments, x] }));
     setAdding(null);
+    setFlash(x.id);
+    toast(`${eulReul(x.name)} 추가했어요`);
   };
 
   const rows: RowItem[] = [
@@ -66,8 +67,7 @@ export function SavingsEditor() {
   const income = p.profile.monthlyIncome;
   const byKind = savingsByKind(p);
 
-  const ins = installments.find((x) => x.id === editing);
-  const open = !!ins || !!adding || editing === EMERGENCY || editing === SUBSCRIPTION;
+  const open = installments.some((x) => x.id === editing) || !!adding || editing === EMERGENCY || editing === SUBSCRIPTION;
   const close = () => setEditing(null);
 
   return (
@@ -140,11 +140,14 @@ export function SavingsEditor() {
               {rows.map((r) => (
                 <tr
                   key={r.id}
+                  data-row={r.id}
                   onClick={() => {
                     setAdding(null);
                     setEditing(r.id);
                   }}
-                  className={`cursor-pointer border-b border-line last:border-0 transition ${r.id === editing ? "bg-white/[0.06]" : "hover:bg-white/[0.03]"}`}
+                  className={`cursor-pointer border-b border-line last:border-0 transition-colors duration-700 ${
+                    r.id === flash ? "bg-accent/20" : r.id === editing ? "bg-white/[0.06]" : "hover:bg-white/[0.03]"
+                  }`}
                 >
                   <td className="px-4 py-3.5 sm:px-5">
                     <p className="font-bold">{r.name}</p>
@@ -205,19 +208,43 @@ export function SavingsEditor() {
           </Sheet>
         )}
 
+        <SavingsEditSheets editing={editing} onClose={close} side />
+      </div>
+    </>
+  );
+}
+
+/** 예금·적금·비상금·청약 수정 창. 내 정보 입력 › 저축과 저축 화면에서 함께 씀 */
+export function SavingsEditSheets({ editing, onClose: close, side }: { editing: string | null; onClose: () => void; side?: boolean }) {
+  const { portfolio: p, update } = usePortfolio();
+  const { installments, emergency, subscription } = p.savings;
+  const setSavings = (fn: (s: typeof p.savings) => typeof p.savings) => update((q) => ({ ...q, savings: fn(q.savings) }));
+  const editInstallment = (id: string, fn: (i: Installment) => Installment) =>
+    setSavings((s) => ({ ...s, installments: s.installments.map((x) => (x.id === id ? fn(x) : x)) }));
+  const editEmergency = (patch: Partial<Emergency>) => setSavings((s) => ({ ...s, emergency: { ...s.emergency, ...patch } }));
+  const editSubscription = (fn: (x: HousingSubscription) => HousingSubscription) => setSavings((s) => ({ ...s, subscription: fn(s.subscription) }));
+  // 바로 지우고 "실행 취소"
+  const removeInstallment = (x: Installment) => {
+    const idx = installments.findIndex((y) => y.id === x.id);
+    setSavings((s) => ({ ...s, installments: s.installments.filter((y) => y.id !== x.id) }));
+    close();
+    toastUndo(`${eulReul(x.name || (isDeposit(x) ? "이름 없는 예금" : "이름 없는 적금"))} 삭제했어요`, () =>
+      setSavings((s) => (s.installments.some((y) => y.id === x.id) ? s : { ...s, installments: [...s.installments.slice(0, idx), x, ...s.installments.slice(idx)] }))
+    );
+  };
+  const ins = installments.find((x) => x.id === editing);
+
+  return (
+    <>
         {ins && (
-          <Sheet title={isDeposit(ins) ? "예금 수정" : "적금 수정"} side onClose={close}>
+          <Sheet title={isDeposit(ins) ? "예금 수정" : "적금 수정"} side={side} onClose={close}>
             <div className="space-y-4">
               <InstallmentFields value={ins} onChange={(fn) => editInstallment(ins.id, fn)} />
               <AutoSaveNote />
               <div className="flex items-center justify-between gap-3 pt-1">
                 <button
                   className="btn-danger"
-                  onClick={() => {
-                    if (!confirm(`'${ins.name || (isDeposit(ins) ? "이름 없는 예금" : "이름 없는 적금")}'을(를) 삭제할까요?`)) return;
-                    setSavings((s) => ({ ...s, installments: s.installments.filter((y) => y.id !== ins.id) }));
-                    close();
-                  }}
+                  onClick={() => removeInstallment(ins)}
                 >
                   삭제
                 </button>
@@ -230,7 +257,7 @@ export function SavingsEditor() {
         )}
 
         {editing === EMERGENCY && (
-          <Sheet title="비상금 수정" side onClose={close}>
+          <Sheet title="비상금 수정" side={side} onClose={close}>
             <div className="space-y-4">
               <Field label="통장 이름" text value={emergency.name} onChange={(v) => editEmergency({ name: v })} />
               <Field label="잔액 (원)" value={emergency.balance} onChange={(v) => editEmergency({ balance: v })} />
@@ -249,12 +276,12 @@ export function SavingsEditor() {
         )}
 
         {editing === SUBSCRIPTION && (
-          <Sheet title="주택청약 수정" side onClose={close}>
+          <Sheet title="주택청약 수정" side={side} onClose={close}>
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <Field label="잔액 (원)" value={subscription.balance} onChange={(v) => editSubscription((x) => touchAutoPay({ ...x, balance: v }))} />
                 <Field label="납입 회차" value={subscription.paidCount} onChange={(v) => editSubscription((x) => touchAutoPay({ ...x, paidCount: v }))} />
-                <Field label="월 납입 (원)" value={subscription.monthly} onChange={(v) => editSubscription((x) => ({ ...x, monthly: v }))} />
+                <Field label="월 납입 (원)" value={subscription.monthly} placeholder="예: 250,000" onChange={(v) => editSubscription((x) => ({ ...x, monthly: v }))} />
                 <Field label="가입일" text type="date" value={subscription.startDate} onChange={(v) => editSubscription((x) => ({ ...x, startDate: v }))} />
               </div>
               <AutoPayControl
@@ -272,7 +299,6 @@ export function SavingsEditor() {
             </div>
           </Sheet>
         )}
-      </div>
     </>
   );
 }
@@ -286,11 +312,11 @@ function InstallmentFields({ value: v, onChange, autoFocus }: { value: Installme
         <Field label="상품명" text value={v.name} autoFocus={autoFocus} placeholder={dep ? "예: 정기예금" : "예: 청년도약계좌"} onChange={(x) => onChange((i) => ({ ...i, name: x }))} />
         <Field label="은행" text value={v.bank} onChange={(x) => onChange((i) => ({ ...i, bank: x }))} />
         {dep ? (
-          <Field label="맡긴 금액 (원)" value={v.balance} onChange={(x) => onChange((i) => ({ ...i, balance: x }))} />
+          <Field label="맡긴 금액 (원)" value={v.balance} placeholder="예: 5,000,000" onChange={(x) => onChange((i) => ({ ...i, balance: x }))} />
         ) : (
           <>
-            <Field label="현재 잔액 (원)" value={v.balance} onChange={(x) => onChange((i) => touchAutoPay({ ...i, balance: x }))} />
-            <Field label="월 납입 (원)" value={v.monthly} onChange={(x) => onChange((i) => ({ ...i, monthly: x }))} />
+            <Field label="현재 잔액 (원)" value={v.balance} placeholder="예: 1,000,000" onChange={(x) => onChange((i) => touchAutoPay({ ...i, balance: x }))} />
+            <Field label="월 납입 (원)" value={v.monthly} placeholder="예: 300,000" onChange={(x) => onChange((i) => ({ ...i, monthly: x }))} />
           </>
         )}
         <Field label="금리 %" decimal value={v.rate} onChange={(x) => onChange((i) => ({ ...i, rate: x }))} />

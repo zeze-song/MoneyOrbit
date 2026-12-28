@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { usePortfolio } from "@/lib/store";
-import { koWon, pct } from "@/lib/format";
-import { BigWon } from "@/components/BigWon";
+import { eulReul, pct, won } from "@/lib/format";
+import { toast, toastUndo, useFlash } from "@/components/Toast";
 import { Field, uid } from "@/components/fields";
 import { PageActions } from "@/components/PageActions";
 import { AutoSaveNote, Sheet } from "@/components/Sheet";
@@ -20,7 +20,6 @@ const CATEGORIES: { key: ExpenseCategory; color: string }[] = [
 ];
 const COLOR = Object.fromEntries(CATEGORIES.map((c) => [c.key, c.color])) as Record<ExpenseCategory, string>;
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
-const won = koWon;
 const dayText = (d: number) => (d ? `매월 ${d}일` : "미정");
 
 /** 내 정보 입력 › 월 고정지출: 표로 보고, 수정은 옆 패널(모바일은 아래 시트). 바꾸면 바로 저장 */
@@ -42,6 +41,17 @@ export function ExpensesEditor() {
     const x = { ...adding, name: adding.name.trim() };
     setList((xs) => [...xs, x]);
     setAdding(null);
+    setFlash(x.id);
+    toast(`${eulReul(x.name)} 추가했어요`);
+  };
+  const [flash, setFlash] = useFlash();
+  const remove = (x: FixedExpense) => {
+    const idx = list.findIndex((y) => y.id === x.id);
+    setList((xs) => xs.filter((y) => y.id !== x.id));
+    setEditing(null);
+    toastUndo(`${eulReul(x.name || "이름 없는 지출")} 삭제했어요`, () =>
+      setList((xs) => (xs.some((y) => y.id === x.id) ? xs : [...xs.slice(0, idx), x, ...xs.slice(idx)]))
+    );
   };
 
   const total = list.reduce((s, x) => s + x.amount, 0);
@@ -65,7 +75,10 @@ export function ExpensesEditor() {
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
           <div>
             <p className="text-sm text-fg-2">한 달 고정지출</p>
-            <BigWon value={total} className="mt-1" />
+            <p className="num mt-1">
+              <span className="text-5xl font-black tracking-tight sm:text-6xl">{total.toLocaleString("ko-KR")}</span>
+              <span className="ml-1 text-2xl font-bold">원</span>
+            </p>
           </div>
           <p className="text-sm text-fg-2">
             {income > 0 ? (
@@ -124,11 +137,14 @@ export function ExpensesEditor() {
                 {rows.map((x) => (
                   <tr
                     key={x.id}
+                    data-row={x.id}
                     onClick={() => {
                       setAdding(null);
                       setEditing(x.id);
                     }}
-                    className={`cursor-pointer border-b border-line last:border-0 transition ${x.id === editing ? "bg-white/[0.06]" : "hover:bg-white/[0.03]"}`}
+                    className={`cursor-pointer border-b border-line last:border-0 transition-colors duration-700 ${
+                      x.id === flash ? "bg-accent/20" : x.id === editing ? "bg-white/[0.06]" : "hover:bg-white/[0.03]"
+                    }`}
                   >
                     <td className="px-4 py-3.5 sm:px-5">
                       <p className="font-bold">{x.name || "이름 없는 지출"}</p>
@@ -196,11 +212,7 @@ export function ExpensesEditor() {
               <div className="flex items-center justify-between gap-3 pt-1">
                 <button
                   className="btn-danger"
-                  onClick={() => {
-                    if (!confirm(`'${current.name || "이름 없는 지출"}'을(를) 삭제할까요?`)) return;
-                    setList((xs) => xs.filter((y) => y.id !== current.id));
-                    setEditing(null);
-                  }}
+                  onClick={() => remove(current)}
                 >
                   삭제
                 </button>
@@ -221,7 +233,7 @@ function ExpenseFields({ value: v, onChange, autoFocus }: { value: FixedExpense;
   return (
     <>
       <Field label="항목" text value={v.name} autoFocus={autoFocus} placeholder="예: 월세, 휴대폰 요금" onChange={(x) => onChange({ name: x })} />
-      <Field label="월 금액 (원)" value={v.amount} onChange={(x) => onChange({ amount: x })} />
+      <Field label="월 금액 (원)" value={v.amount} placeholder="예: 50,000" onChange={(x) => onChange({ amount: x })} />
       <div className="grid grid-cols-2 gap-3">
         <label className="block">
           <span className="label">분류</span>

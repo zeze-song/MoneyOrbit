@@ -76,8 +76,8 @@ export default function RecordPage() {
       <Card title="기본 정보" action={<AutoSaveNote />}>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="이름" value={draft.profile.name} text onChange={(v) => patch((d) => ((d.profile.name = v), d))} />
-          <Field label="세후 월 소득" value={draft.profile.monthlyIncome} onChange={(v) => patch((d) => ((d.profile.monthlyIncome = v), d))} />
-          <Field label="월 생활비" value={draft.profile.monthlyExpense} onChange={(v) => patch((d) => ((d.profile.monthlyExpense = v), d))} />
+          <Field label="세후 월 소득" value={draft.profile.monthlyIncome} placeholder="예: 3,000,000" onChange={(v) => patch((d) => ((d.profile.monthlyIncome = v), d))} />
+          <Field label="월 생활비" value={draft.profile.monthlyExpense} placeholder="예: 1,500,000" onChange={(v) => patch((d) => ((d.profile.monthlyExpense = v), d))} />
         </div>
       </Card>
       )}
@@ -92,7 +92,7 @@ export default function RecordPage() {
       <Card title="집 계획" action={<AutoSaveNote />}>
         <div className="grid gap-3 sm:grid-cols-4">
           <Field label="목표 지역/형태" text value={draft.home.region} onChange={(v) => patch((d) => ((d.home.region = v), d))} />
-          <Field label="목표 금액" value={draft.home.targetPrice} onChange={(v) => patch((d) => ((d.home.targetPrice = v), d))} />
+          <Field label="목표 금액" value={draft.home.targetPrice} placeholder="예: 400,000,000" onChange={(v) => patch((d) => ((d.home.targetPrice = v), d))} />
           <Field label="목표 시점" text type="month" value={draft.home.targetDate} onChange={(v) => patch((d) => ((d.home.targetDate = v), d))} />
           <Field label="그 밖의 주거 전용 자금" value={draft.home.extraSeed} onChange={(v) => patch((d) => ((d.home.extraSeed = v), d))} />
         </div>

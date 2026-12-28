@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { usePortfolio } from "@/lib/store";
 import { ACCOUNT_TYPES, applyTrades, investingSummary, tradeLedger } from "@/lib/calc";
-import { manwon, pct, signedPct } from "@/lib/format";
+import { eulReul, manwon, pct, signedPct } from "@/lib/format";
+import { toastUndo } from "@/components/Toast";
 import { Field, uid } from "@/components/fields";
 import { PageActions } from "@/components/PageActions";
 import { AutoSaveNote, Sheet } from "@/components/Sheet";
@@ -331,10 +332,18 @@ export function InvestingEditor() {
                 <button
                   className="btn-danger"
                   onClick={() => {
-                    const n = holdings.filter((h) => h.accountId === acc.id).length;
-                    if (!confirm(`'${acc.name || "이름 없는 계좌"}' 계좌를 삭제할까요?${n ? ` 안의 종목 ${n}개도 함께 삭제돼요.` : ""}`)) return;
+                    // 바로 지우고 "실행 취소" (안의 종목까지 함께 되살림)
+                    const gone = holdings.filter((h) => h.accountId === acc.id);
+                    const idx = accounts.findIndex((y) => y.id === acc.id);
                     setInv((x) => ({ ...x, accounts: x.accounts.filter((y) => y.id !== acc.id), holdings: x.holdings.filter((h) => h.accountId !== acc.id) }));
                     close();
+                    toastUndo(`${acc.name || "이름 없는 계좌"} 계좌${gone.length ? `와 종목 ${gone.length}개` : ""}를 삭제했어요`, () =>
+                      setInv((x) =>
+                        x.accounts.some((y) => y.id === acc.id)
+                          ? x
+                          : { ...x, accounts: [...x.accounts.slice(0, idx), acc, ...x.accounts.slice(idx)], holdings: [...x.holdings, ...gone] }
+                      )
+                    );
                   }}
                 >
                   계좌 삭제
@@ -369,9 +378,12 @@ export function InvestingEditor() {
               summary={rowOf.get(hold.id)}
               onChange={(next) => editHolding(hold.id, next)}
               onDelete={() => {
-                if (!confirm(`'${hold.name}'을(를) 삭제할까요?`)) return;
+                const idx = holdings.findIndex((h) => h.id === hold.id);
                 setInv((x) => ({ ...x, holdings: x.holdings.filter((h) => h.id !== hold.id) }));
                 close();
+                toastUndo(`${eulReul(hold.name)} 삭제했어요`, () =>
+                  setInv((x) => (x.holdings.some((h) => h.id === hold.id) ? x : { ...x, holdings: [...x.holdings.slice(0, idx), hold, ...x.holdings.slice(idx)] }))
+                );
               }}
               onClose={close}
             />
@@ -440,7 +452,7 @@ function HoldingEditor({
             <Field label={`평단 (${unit})`} decimal value={v.avgPrice} onChange={(x) => set("avgPrice", x)} />
           </>
         )}
-        <Field label="월 적립 (원)" value={v.monthlyContribution} onChange={(x) => set("monthlyContribution", x)} />
+        <Field label="월 적립 (원)" value={v.monthlyContribution} placeholder="예: 300,000" onChange={(x) => set("monthlyContribution", x)} />
         <Field label={`현재가 (${unit})`} decimal value={v.currentPrice} onChange={(x) => set("currentPrice", x)} />
       </div>
 

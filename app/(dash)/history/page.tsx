@@ -5,11 +5,12 @@ import Link from "next/link";
 import { usePortfolio } from "@/lib/store";
 import { currentMonth, currentSnapshot } from "@/lib/calc";
 import { manwon, ymLong } from "@/lib/format";
+import { toastUndo } from "@/components/Toast";
 import { Card } from "@/components/ui";
 
 /** 월별 기록: 저장된 저축·투자 금액을 한 달에 한 번 남겨 자산 추이를 그림 */
 export default function HistoryPage() {
-  const { portfolio, replace, saveSnapshot, fx } = usePortfolio();
+  const { portfolio, update, saveSnapshot, fx } = usePortfolio();
   const [month, setMonth] = useState(currentMonth());
   const [msg, setMsg] = useState("");
   const preview = currentSnapshot(portfolio, fx.rate, month);
@@ -81,8 +82,12 @@ export default function HistoryPage() {
                         className="text-xs text-fg-2 hover:text-danger"
                         aria-label={`${h.month} 기록 삭제`}
                         onClick={() => {
-                          if (!confirm(`${h.month} 기록을 삭제할까요?`)) return;
-                          replace({ ...portfolio, history: portfolio.history.filter((x) => x.month !== h.month) });
+                          update((q) => ({ ...q, history: q.history.filter((x) => x.month !== h.month) }));
+                          toastUndo(`${ymLong(h.month)} 기록을 삭제했어요`, () =>
+                            update((q) =>
+                              q.history.some((x) => x.month === h.month) ? q : { ...q, history: [...q.history, h].sort((a, b) => a.month.localeCompare(b.month)) }
+                            )
+                          );
                         }}
                       >
                         삭제

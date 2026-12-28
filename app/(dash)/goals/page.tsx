@@ -7,6 +7,8 @@ import { GOAL_METRIC_LABEL, MAX_GOALS, goalCount, goalTrack, homeTrack } from "@
 import { Field, uid } from "@/components/fields";
 import { GoalCard } from "@/components/Orbit";
 import { PageActions } from "@/components/PageActions";
+import { toastUndo } from "@/components/Toast";
+import { PricesLoading, Skeleton } from "@/components/Loading";
 import { AutoSaveNote, Sheet } from "@/components/Sheet";
 import type { Goal, GoalMetric } from "@/lib/types";
 
@@ -15,7 +17,7 @@ const BASIS: Record<GoalMetric, string> = { total: "총자산 기준", savings: 
 
 /** 목표마다 궤도 카드 한 장. 내 집 마련 계획이 있으면 함께 보여줌 (계획은 내 집 마련 화면에서) */
 export default function GoalsPage() {
-  const { portfolio: p, update, fx } = usePortfolio();
+  const { portfolio: p, update, fx, settled } = usePortfolio();
   const goals = p.goals ?? [];
   const [editing, setEditing] = useState<string | null>(null);
   const setGoals = (fn: (g: Goal[]) => Goal[]) => update((q) => ({ ...q, goals: fn(q.goals ?? []) }));
@@ -71,7 +73,20 @@ export default function GoalsPage() {
         </p>
       )}
 
-      {goals.length === 0 && !home ? (
+      {/* 시세·환율을 받는 동안은 숫자 대신 뼈대 (금액이 바뀌어 보이지 않게) */}
+      {!settled ? (
+        <div className="grid gap-4 md:grid-cols-2" aria-busy="true">
+          {Array.from({ length: Math.max(1, Math.min(used, MAX_GOALS)) }, (_, i) => (
+            <section key={i} className="card card-pad">
+              <Skeleton className="h-7 w-40" />
+              <Skeleton className="mt-2 h-4 w-24" />
+              <Skeleton className="mt-6 h-32 w-full" />
+              <Skeleton className="mt-6 h-5 w-3/4" />
+              {i === 0 && <PricesLoading className="mt-4" />}
+            </section>
+          ))}
+        </div>
+      ) : goals.length === 0 && !home ? (
         <section className="card px-6 py-12 text-center">
           <p className="text-lg font-bold">아직 목표가 없어요</p>
           <p className="mt-1 text-sm text-fg-2">&ldquo;2028년까지 총자산 1억&rdquo;처럼 목표를 정하면 지금 속도로 언제 도착하는지 알려 드려요.</p>
@@ -118,7 +133,7 @@ export default function GoalsPage() {
               </select>
             </label>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="목표 금액 (원)" value={current.target} onChange={(v) => edit(current.id, { target: v })} />
+              <Field label="목표 금액 (원)" value={current.target} placeholder="예: 100,000,000" onChange={(v) => edit(current.id, { target: v })} />
               <Field label="목표 월" value={current.due} text type="month" onChange={(v) => edit(current.id, { due: v })} />
             </div>
             {current.metric === "custom" && <Field label="지금 모은 금액 (원)" value={current.current} onChange={(v) => edit(current.id, { current: v })} />}
@@ -127,9 +142,13 @@ export default function GoalsPage() {
               <button
                 className="btn-danger"
                 onClick={() => {
-                  if (!confirm(`'${current.title || "이름 없는 목표"}' 목표를 삭제할까요?`)) return;
-                  setGoals((gs) => gs.filter((x) => x.id !== current.id));
+                  const g = current;
+                  const idx = goals.findIndex((x) => x.id === g.id);
+                  setGoals((gs) => gs.filter((x) => x.id !== g.id));
                   setEditing(null);
+                  toastUndo(`'${g.title || "이름 없는 목표"}' 목표를 삭제했어요`, () =>
+                    setGoals((gs) => (gs.some((x) => x.id === g.id) ? gs : [...gs.slice(0, idx), g, ...gs.slice(idx)]))
+                  );
                 }}
               >
                 삭제

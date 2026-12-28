@@ -9,6 +9,7 @@ import { SyncBanner, SyncMenu } from "./SyncStatus";
 import { Dropdown } from "./Dropdown";
 import { buildAlerts, goalCount, type AlertItem } from "@/lib/calc";
 import { PAGE_ACTIONS_ID } from "./PageActions";
+import { Toaster } from "./Toast";
 import { SpaceBackdrop } from "./SpaceBackdrop";
 import { IconBell, IconCalendar, IconChart, IconDashboard, IconDots, IconDownload, IconEdit, IconHouse, IconLogout, IconPiggy, IconTarget } from "./icons";
 
@@ -129,6 +130,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             <SyncBanner />
             {hydrated ? children : <div className="h-[70vh] animate-pulse rounded-xl bg-white/[0.04]" />}
           </main>
+          <Toaster />
         </div>
 
         <nav

@@ -317,7 +317,12 @@ function Slider({
             className="input num w-28 px-2 py-1 text-right text-sm"
             inputMode={decimal ? "decimal" : "numeric"}
             value={shown}
-            onFocus={() => setText(String(decimal ? value / scale : Math.round(value / scale)))}
+            onFocus={(e) => {
+              setText(String(decimal ? value / scale : Math.round(value / scale)));
+              // 누르면 전체 선택 → 바로 새 값을 칠 수 있게
+              const el = e.currentTarget;
+              requestAnimationFrame(() => el.select());
+            }}
             onBlur={() => setText(null)}
             onChange={(e) => {
               const raw = e.target.value.replace(/[^\d.]/g, "");

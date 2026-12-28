@@ -58,3 +58,10 @@ export function ymLong(ym: string) {
   const [y, m] = ym.split("-");
   return `${y}년 ${Number(m)}월`;
 }
+
+/** 받침에 맞춘 목적격 조사: 헬스장을 · 넷플릭스를 · QQQ을(를) */
+export function eulReul(word: string) {
+  const c = word.trim().charCodeAt(word.trim().length - 1);
+  if (!(c >= 0xac00 && c <= 0xd7a3)) return `${word}을(를)`;
+  return `${word}${(c - 0xac00) % 28 ? "을" : "를"}`;
+}
