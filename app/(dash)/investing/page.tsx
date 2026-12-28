@@ -7,7 +7,7 @@ import { ACCOUNT_META, ACCOUNT_TYPES, ASSET_CLASS_LABEL, TAX_LIMITS, accountSumm
 import { manwon, pct, signedPct } from "@/lib/format";
 import { Donut } from "@/components/charts/Donut";
 import { InvestTrendChart } from "@/components/charts/TrendChart";
-import { Card, Delta, Dot, Progress, Stat } from "@/components/ui";
+import { Card, Delta, Dot, Progress } from "@/components/ui";
 import type { AccountType, AssetClass } from "@/lib/types";
 import { AccountBadge } from "@/components/AccountBadge";
 import { EmptyState } from "@/components/EmptyState";
@@ -44,6 +44,10 @@ export default function InvestingPage() {
     value: rows.filter((r) => r.assetClass === c).reduce((s, r) => s + r.value, 0),
     color: CLASS_COLOR[c],
   }));
+  // 합계 카드 막대: 자산군 + 현금 (0은 빼고 큰 순서)
+  const heroParts = [...byClass.map((c) => ({ ...c, label: c.label.replace("자산", "") })), { key: "cash", label: "현금", value: cash, color: CASH_COLOR }]
+    .filter((c) => c.value > 0)
+    .sort((a, b) => b.value - a.value);
   const maxWeight = rows.length && value > 0 ? Math.max(...rows.map((r) => r.value / value)) || 1 : 1;
 
   const series = trendSeries(p, fx.rate);
@@ -79,12 +83,66 @@ export default function InvestingPage() {
       </div>
 
 
-      <div className="card card-pad grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Stat label={`평가액${filter === "전체" ? "" : ` · ${filter}`}`} value={manwon(value)} sub={cash ? `예수금·CMA ${manwon(cash)} 포함` : undefined} />
-        <Stat label="투자 원금" value={manwon(cost)} />
-        <Stat label="평가손익" value={<Delta value={pnl}>{manwon(Math.abs(pnl))}</Delta>} />
-        <Stat label="수익률" value={<Delta value={pnl}>{signedPct(ret)}</Delta>} sub={`월 적립 ${manwon(monthly)}`} />
-      </div>
+      {/* 투자 합계: 큰 숫자 + 자산군 비율 + 핵심 숫자 4개 (계좌 필터 반영) */}
+      <section className="card overflow-hidden">
+        <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-center">
+          <div>
+            <p className="text-sm text-fg-2">투자 합계{filter === "전체" ? "" : ` · ${filter}`}</p>
+            <p className="num mt-1">
+              <span className="text-5xl font-black tracking-tight sm:text-6xl">{Math.round(value / 1e4).toLocaleString("ko-KR")}</span>
+              <span className="ml-1 text-2xl font-bold">만원</span>
+            </p>
+            <p className="mt-2 text-sm text-fg-2">
+              {holdCost > 0 ? (
+                <>
+                  넣은 돈 <b className="num text-fg">{manwon(holdCost)}</b>이{" "}
+                  <Delta value={pnl} className="font-bold">
+                    {manwon(Math.abs(pnl))} ({signedPct(ret)})
+                  </Delta>{" "}
+                  {pnl >= 0 ? "불었어요" : "줄었어요"}
+                </>
+              ) : (
+                "종목을 등록하면 수익이 보여요"
+              )}
+            </p>
+          </div>
+          {value > 0 && (
+            <div>
+              <div className="flex h-3 gap-1 overflow-hidden rounded-full" aria-hidden>
+                {heroParts.map((c) => (
+                  <div key={c.key} className="first:rounded-l-full last:rounded-r-full" style={{ width: `${(c.value / value) * 100}%`, background: c.color }} />
+                ))}
+              </div>
+              <ul className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+                {heroParts.map((c) => (
+                  <li key={c.key} className="flex items-center gap-2">
+                    <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: c.color }} aria-hidden />
+                    <span className="text-fg-2">{c.label}</span>
+                    <span className="ml-auto text-right">
+                      <b className="num">{manwon(c.value)}</b>
+                      <span className="num ml-1.5 text-xs text-muted">{pct((c.value / value) * 100, 0)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+        <dl className="grid grid-cols-2 border-t border-line sm:grid-cols-4">
+          {[
+            { k: "투자 원금", v: manwon(holdCost), sub: "종목 매입 금액" },
+            { k: "평가손익", v: <Delta value={pnl}>{manwon(Math.abs(pnl))}</Delta>, sub: signedPct(ret) },
+            { k: "예수금·CMA", v: manwon(cash), sub: "합계에 포함" },
+            { k: "월 적립", v: manwon(monthly), sub: monthly ? `1년이면 ${manwon(monthly * 12)}` : "적립 설정 없음" },
+          ].map((x, n) => (
+            <div key={x.k} className={`min-w-0 px-5 py-4 sm:px-7 ${n % 2 ? "border-l border-line" : ""} ${n >= 2 ? "border-t border-line sm:border-t-0" : ""} ${n === 2 ? "sm:border-l" : ""}`}>
+              <dt className="text-xs text-fg-2">{x.k}</dt>
+              <dd className="num mt-1 truncate text-lg font-bold">{x.v}</dd>
+              <dd className="truncate text-xs text-muted">{x.sub}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
       {/* 계좌 카드 */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

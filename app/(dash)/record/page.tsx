@@ -3,16 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { usePortfolio } from "@/lib/store";
-import { ACCOUNT_TYPES, applyTrades, tradeLedger } from "@/lib/calc";
 import { Card } from "@/components/ui";
-import { Field, Row, uid } from "@/components/fields";
-import type { AccountType, Holding, InvestAccount, Portfolio, Trade } from "@/lib/types";
+import { Field } from "@/components/fields";
+import type { Portfolio } from "@/lib/types";
 import { SavingsEditor } from "@/components/SavingsEditor";
 import { ExpensesEditor } from "@/components/ExpensesEditor";
-import { AccountBadge } from "@/components/AccountBadge";
-import { applyQuotes, fetchQuotes, guessAssetClass, type SymbolHit } from "@/lib/quotes";
-import { SymbolSearch } from "@/components/SymbolSearch";
-import { PriceFreshness } from "@/components/PriceFreshness";
+import { InvestingEditor } from "@/components/InvestingEditor";
 
 
 // 한 번에 한 영역만 보여주는 탭. 입력 탭은 각자 저장 버튼으로 그 영역만 저장
@@ -24,9 +20,9 @@ const TABS = [
   { id: "home", label: "내 집 마련", desc: "목표 · 시드" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
-// 저축·월 고정지출은 표 + 수정 패널에서 바로 저장, 나머지는 저장 버튼으로
-type SectionKey = Exclude<TabId, "savings" | "expenses">;
-const SECTIONS: SectionKey[] = ["profile", "investing", "home"];
+// 월 고정지출·저축·투자는 표 + 수정 패널에서 바로 저장, 나머지는 저장 버튼으로
+type SectionKey = Exclude<TabId, "savings" | "expenses" | "investing">;
+const SECTIONS: SectionKey[] = ["profile", "home"];
 const isSection = (t: TabId): t is SectionKey => (SECTIONS as string[]).includes(t);
 // 예전 링크 호환: /record?tab=history · /record#data 등은 따로 떨어진 화면으로
 const MOVED: Record<string, string> = { history: "/history", data: "/data", goals: "/goals" };
@@ -56,54 +52,6 @@ export default function RecordPage() {
   }, []);
   const [draft, setDraft] = useState<Portfolio>(portfolio);
   const [msg, setMsg] = useState("");
-  const [quoteMsg, setQuoteMsg] = useState<{ text: string; ok: boolean } | null>(null);
-  const [loadingQuotes, setLoadingQuotes] = useState(false);
-
-  const loadQuotes = async () => {
-    setLoadingQuotes(true);
-    setQuoteMsg(null);
-    try {
-      const r = await fetchQuotes(draft.investing.holdings);
-      let summary = { updated: 0, missing: [] as string[] };
-      setDraft((d) => {
-        const a = applyQuotes(d.investing.holdings, r);
-        summary = { updated: a.updated, missing: a.missing };
-        return { ...d, investing: { ...d.investing, holdings: a.holdings, priceMeta: a.meta } };
-      });
-      const parts = [`${summary.updated}개 종목 현재가 반영`];
-      if (summary.missing.length) parts.push(`못 찾음: ${summary.missing.map((m) => m.split(":")[1]).join(", ")}`);
-      const errs = [r.errors.KR, r.errors.US].filter(Boolean);
-      if (errs.length) parts.push(errs.join(" · "));
-      setQuoteMsg({ text: summary.updated ? `${parts.join(" · ")} — 저장을 눌러야 반영돼요` : parts.join(" · "), ok: summary.updated > 0 });
-    } catch {
-      setQuoteMsg({ text: "시세 서버에 연결하지 못했어요", ok: false });
-    } finally {
-      setLoadingQuotes(false);
-    }
-  };
-
-  // 자동 시세 갱신이 끝나면, 사용자가 손대지 않은 종목의 현재가만 초안에 반영
-  const prevPrices = useRef(new Map(portfolio.investing.holdings.map((h) => [h.id, h.currentPrice])));
-  const fetchedAt = portfolio.investing.priceMeta?.fetchedAt;
-  useEffect(() => {
-    const prev = prevPrices.current;
-    const fresh = new Map(portfolio.investing.holdings.map((h) => [h.id, h]));
-    setDraft((d) => ({
-      ...d,
-      investing: {
-        ...d.investing,
-        priceMeta: portfolio.investing.priceMeta,
-        holdings: d.investing.holdings.map((h) => {
-          const f = fresh.get(h.id);
-          if (!f || f.currentPrice === h.currentPrice || prev.get(h.id) !== h.currentPrice) return h;
-          return { ...h, currentPrice: f.currentPrice, name: h.name === "새 종목" ? f.name : h.name };
-        }),
-      },
-    }));
-    prevPrices.current = new Map(portfolio.investing.holdings.map((h) => [h.id, h.currentPrice]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchedAt]);
-
   // 영역별로 저장 안 한 변경이 있는지
   const dirtyOf = (k: SectionKey) => !sameJson(draft[k], portfolio[k]);
   const dirtySections = SECTIONS.filter(dirtyOf);
@@ -135,43 +83,6 @@ export default function RecordPage() {
   };
 
   const patch = (fn: (d: Portfolio) => Portfolio) => setDraft((d) => fn(structuredClone(d)));
-
-  /** 검색 결과를 고르면 그 계좌 맨 위에 종목 추가 + 현재가 채우기 */
-  const addHolding = async (acc: InvestAccount, hit: SymbolHit | null) => {
-    if (hit && draft.investing.holdings.some((h) => h.accountId === acc.id && h.market === hit.market && h.ticker === hit.code)) {
-      flash(`${hit.name}은(는) 이미 ${acc.name || acc.type}에 있어요`);
-      return;
-    }
-    const h: Holding = {
-      id: uid("h"),
-      accountId: acc.id,
-      ticker: hit?.code ?? "",
-      name: hit?.name ?? "새 종목",
-      market: hit?.market ?? (acc.type === "일반" ? "US" : "KR"),
-      assetClass: hit ? guessAssetClass(hit.name, hit.code) : "growth",
-      quantity: 0,
-      avgPrice: 0,
-      currentPrice: 0,
-      monthlyContribution: 0,
-    };
-    patch((d) => (d.investing.holdings.unshift(h), d));
-    if (!hit) return;
-    try {
-      const r = await fetchQuotes([h]);
-      const q = r.quotes[`${hit.market}:${hit.code}`];
-      if (!q) return flash(r.errors[hit.market] ?? `${hit.name} 현재가를 찾지 못했어요. 직접 입력하세요.`);
-      patch((d) => {
-        const x = d.investing.holdings.find((y) => y.id === h.id);
-        if (x) {
-          x.currentPrice = q.price;
-          if (!x.avgPrice && !x.trades?.length) x.avgPrice = q.price;
-        }
-        return d;
-      });
-    } catch {
-      flash("현재가를 불러오지 못했어요. 직접 입력하세요.");
-    }
-  };
 
   const labelOf = (k: TabId) => TABS.find((t) => t.id === k)!.label;
   const saveSection = (k: SectionKey) => {
@@ -248,142 +159,7 @@ export default function RecordPage() {
 
       {tab === "expenses" && <ExpensesEditor />}
 
-      {tab === "investing" && (
-      <Card
-        title="투자 계좌"
-        id="investing"
-        className="scroll-mt-20"
-        action={
-          <div className="flex flex-wrap justify-end gap-1.5">
-            {ACCOUNT_TYPES.map((t) => (
-              <button
-                key={t}
-                className="btn px-2.5 py-1.5 text-xs"
-                onClick={() =>
-                  patch((d) => {
-                    d.investing.accounts.push({
-                      id: uid("acc"),
-                      type: t,
-                      name: t === "일반" ? "일반 위탁계좌" : t === "CMA" ? "CMA" : t === "연금저축" ? "연금저축펀드" : t === "IRP" ? "개인형 IRP" : "ISA 중개형",
-                      broker: "",
-                      cash: 0,
-                      cashRate: 0,
-                      yearContribution: 0,
-                    });
-                    return d;
-                  })
-                }
-              >
-                + {t}
-              </button>
-            ))}
-          </div>
-        }
-      >
-        <p className="mb-4 text-xs text-muted">미국 종목 가격은 USD로 입력하세요. 원화로는 자동으로 환산돼요.</p>
-
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-accent/25 bg-accent/[0.04] px-3 py-2.5">
-          <button className="btn-primary px-3 py-2 text-xs" onClick={loadQuotes} disabled={loadingQuotes}>
-            {loadingQuotes ? "불러오는 중…" : "현재가 지금 불러오기"}
-          </button>
-          <PriceFreshness />
-          <p className={`order-last basis-full text-xs sm:order-none sm:basis-0 sm:flex-1 ${quoteMsg ? (quoteMsg.ok ? "text-fg" : "text-neon-amber") : "text-fg-2"}`} role="status">
-            {quoteMsg?.text ?? "현재가는 앱을 열면 자동으로 채워져요 (미국: 현재가 · 국내: 최근 거래일 종가). 종목은 아래 검색으로 추가하세요."}
-          </p>
-        </div>
-
-        <div className="space-y-4">
-          {draft.investing.accounts.map((acc) => {
-            const holdings = draft.investing.holdings.filter((h) => h.accountId === acc.id);
-            const setAcc = <K extends keyof InvestAccount>(k: K, v: InvestAccount[K]) =>
-              patch((d) => {
-                const a = d.investing.accounts.find((x) => x.id === acc.id);
-                if (a) a[k] = v;
-                return d;
-              });
-            return (
-              <div key={acc.id} className="rounded-xl border border-accent/25 bg-accent/[0.03] p-3 sm:p-4">
-                <div className="mb-3 flex items-center gap-2">
-                  <AccountBadge type={acc.type} />
-                  <p className="font-bold">{acc.name || "이름 없는 계좌"}</p>
-                  <span className="text-xs text-muted">종목 {holdings.length}개</span>
-                  <button
-                    className="ml-auto text-xs text-muted hover:text-danger"
-                    onClick={() => {
-                      if (!confirm(`'${acc.name}' 계좌를 삭제할까요?${holdings.length ? ` 안의 종목 ${holdings.length}개도 함께 삭제돼요.` : ""} (저장해야 반영돼요)`)) return;
-                      patch((d) => {
-                        d.investing.accounts = d.investing.accounts.filter((x) => x.id !== acc.id);
-                        d.investing.holdings = d.investing.holdings.filter((h) => h.accountId !== acc.id);
-                        return d;
-                      });
-                    }}
-                  >
-                    계좌 삭제
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-                  <label className="block">
-                    <span className="label">유형</span>
-                    <select className="input mt-1" value={acc.type} onChange={(e) => setAcc("type", e.target.value as AccountType)}>
-                      {ACCOUNT_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <Field label="계좌 이름" text value={acc.name} onChange={(v) => setAcc("name", v)} />
-                  <Field label="증권사" text value={acc.broker} onChange={(v) => setAcc("broker", v)} />
-                  <Field label={acc.type === "CMA" ? "CMA 잔액" : "예수금"} value={acc.cash} onChange={(v) => setAcc("cash", v)} />
-                  <Field label="이율 %" decimal value={acc.cashRate} onChange={(v) => setAcc("cashRate", v)} />
-                  {acc.type === "IRP" || acc.type === "ISA" || acc.type === "연금저축" ? (
-                    <Field label="올해 납입액" value={acc.yearContribution} onChange={(v) => setAcc("yearContribution", v)} />
-                  ) : (
-                    <div />
-                  )}
-                </div>
-
-                {acc.type !== "CMA" && (
-                  <div className="mt-3 space-y-2.5">
-                    {/* 종목 추가: 검색해서 고르면 바로 추가 */}
-                    <div className="flex items-start gap-2">
-                      <div className="min-w-0 flex-1">
-                        <SymbolSearch onPick={(hit) => addHolding(acc, hit)} placeholder={`${acc.name || acc.type}에 종목 추가 — 검색 (예: 삼성전자, 360750, QQQ, apple)`} />
-                      </div>
-                      <button className="btn shrink-0 py-2 text-xs" onClick={() => addHolding(acc, null)} title="검색되지 않는 종목을 직접 입력">
-                        직접 입력
-                      </button>
-                    </div>
-                    {holdings.map((h) => (
-                      <Row key={h.id} title={h.ticker ? `${h.name} · ${h.ticker}` : h.name} onRemove={() => patch((d) => ((d.investing.holdings = d.investing.holdings.filter((x) => x.id !== h.id)), d))}>
-                        <HoldingFields
-                          value={h}
-                          accounts={draft.investing.accounts}
-                          onChange={(next) =>
-                            patch((d) => {
-                              const i = d.investing.holdings.findIndex((x) => x.id === h.id);
-                              d.investing.holdings[i] = next;
-                              return d;
-                            })
-                          }
-                        />
-                        {(acc.type === "IRP" || acc.type === "ISA" || acc.type === "연금저축") && h.market === "US" && (
-                          <p className="mt-2 text-xs text-neon-amber">
-                            ⚠ {acc.type} 계좌에서는 해외 상장 종목을 직접 살 수 없어요. 국내 상장 해외 ETF(예: TIGER 미국S&P500)로 등록하세요.
-                          </p>
-                        )}
-                      </Row>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          {draft.investing.accounts.length === 0 && <p className="text-sm text-muted">오른쪽 위 버튼으로 IRP · ISA · 연금저축 · CMA 계좌를 추가하세요.</p>}
-        </div>
-      </Card>
-      )}
+      {tab === "investing" && <InvestingEditor />}
 
       {tab === "home" && (
       <Card title="집 계획">
@@ -419,232 +195,6 @@ export default function RecordPage() {
       </Card>
       )}
 
-    </div>
-  );
-}
-
-// ── 입력 부품 ───────────────────────────────
-
-function HoldingFields({ value: v, accounts, onChange }: { value: Holding; accounts: InvestAccount[]; onChange: (v: Holding) => void }) {
-  const set = <K extends keyof Holding>(k: K, x: Holding[K]) => onChange(applyTrades({ ...v, [k]: x }));
-  const unit = v.market === "US" ? "USD" : "원";
-  const auto = !!v.trades?.length; // 매수·매도 기록이 있으면 수량·평단은 자동 계산
-  // 처음엔 수량·평단만. 직접 입력한 종목(티커 없음)은 이름·코드가 필요하니 펼쳐서 시작
-  const [detail, setDetail] = useState(!v.ticker);
-
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {auto ? (
-          <>
-            <ReadOnly label="수량 (자동)" value={fmtQty(v.quantity)} />
-            <ReadOnly label={`평단 (${unit}, 자동)`} value={fmtPrice(v.avgPrice, v.market)} />
-          </>
-        ) : (
-          <>
-            <Field label="수량" decimal value={v.quantity} onChange={(x) => set("quantity", x)} />
-            <Field label={`평단 (${unit})`} decimal value={v.avgPrice} onChange={(x) => set("avgPrice", x)} />
-          </>
-        )}
-        <div className="col-span-2 flex items-end sm:col-span-1">
-          <button className="btn w-full py-2 text-xs" onClick={() => setDetail((d) => !d)} aria-expanded={detail}>
-            {detail ? "상세 설정 접기 ▲" : "상세 설정 ▼"}
-          </button>
-        </div>
-      </div>
-
-      {detail && (
-        <div className="grid grid-cols-2 gap-3 rounded-lg border border-line bg-white/[0.02] p-3 sm:grid-cols-4">
-          <Field label="티커/코드" text value={v.ticker} onChange={(x) => set("ticker", x)} />
-          <Field label="이름" text value={v.name} onChange={(x) => set("name", x)} />
-          <label className="block">
-            <span className="label">시장</span>
-            <select className="input mt-1" value={v.market} onChange={(e) => set("market", e.target.value as Holding["market"])}>
-              <option value="US">미국</option>
-              <option value="KR">국내</option>
-            </select>
-          </label>
-          <label className="block">
-            <span className="label">자산군</span>
-            <select className="input mt-1" value={v.assetClass} onChange={(e) => set("assetClass", e.target.value as Holding["assetClass"])}>
-              <option value="growth">성장</option>
-              <option value="dividend">배당</option>
-              <option value="safe">안전</option>
-            </select>
-          </label>
-          <Field label={`현재가 (${unit})`} decimal value={v.currentPrice} onChange={(x) => set("currentPrice", x)} />
-          <Field label="월 적립 (원)" value={v.monthlyContribution} onChange={(x) => set("monthlyContribution", x)} />
-          <label className="col-span-2 block">
-            <span className="label">계좌 (이동)</span>
-            <select className="input mt-1" value={v.accountId} onChange={(e) => set("accountId", e.target.value)}>
-              {accounts
-                .filter((a) => a.type !== "CMA")
-                .map((a) => (
-                  <option key={a.id} value={a.id}>
-                    [{a.type}] {a.name}
-                  </option>
-                ))}
-            </select>
-          </label>
-        </div>
-      )}
-
-      <TradeLog value={v} onChange={onChange} />
-    </div>
-  );
-}
-
-const fmtQty = (n: number) => n.toLocaleString("ko-KR", { maximumFractionDigits: 6 });
-const fmtPrice = (n: number, market: Holding["market"]) =>
-  market === "US" ? `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}` : `${n.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}원`;
-const today = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD (현지 날짜)
-
-function ReadOnly({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="block">
-      <span className="label">{label}</span>
-      <p className="input num mt-1 cursor-default bg-white/[0.02] text-right font-medium text-fg-2" title="매수·매도 기록으로 자동 계산돼요">
-        {value}
-      </p>
-    </div>
-  );
-}
-
-/** 날짜별 매수·매도 기록 → 수량·평단 자동 계산 */
-function TradeLog({ value: v, onChange }: { value: Holding; onChange: (h: Holding) => void }) {
-  const trades = v.trades ?? [];
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<{ date: string; side: Trade["side"]; quantity: number; price: number }>({ date: today(), side: "buy", quantity: 0, price: 0 });
-  const [err, setErr] = useState<string | null>(null);
-  const unit = v.market === "US" ? "USD" : "원";
-  const ledger = tradeLedger(v);
-
-  const openForm = () => {
-    setOpen(true);
-    setForm((f) => ({ ...f, date: today(), price: f.price || v.currentPrice }));
-  };
-
-  const add = () => {
-    if (form.quantity <= 0) return setErr("수량을 입력하세요");
-    if (form.price <= 0) return setErr("단가를 입력하세요");
-    // 첫 기록이면 지금 수량·평단을 "기록 전 보유분"으로 보관
-    const base = trades.length ? v.base : { quantity: v.quantity, avgPrice: v.avgPrice };
-    onChange(applyTrades({ ...v, base, trades: [...trades, { id: uid("t"), ...form }] }));
-    setErr(null);
-    setForm((f) => ({ ...f, quantity: 0 }));
-  };
-
-  const dropTrade = (id: string) => {
-    const rest = trades.filter((t) => t.id !== id);
-    if (rest.length) return onChange(applyTrades({ ...v, trades: rest }));
-    // 기록을 모두 지우면 기록 전 상태로 돌아가 직접 입력
-    onChange({ ...v, trades: [], base: undefined, quantity: v.base?.quantity ?? 0, avgPrice: v.base?.avgPrice ?? 0 });
-  };
-
-  const setBase = (k: "quantity" | "avgPrice", x: number) => onChange(applyTrades({ ...v, base: { quantity: 0, avgPrice: 0, ...v.base, [k]: x } }));
-
-  if (!open && trades.length === 0) {
-    return (
-      <button className="btn w-full border-dashed py-1.5 text-xs" onClick={openForm}>
-        + 매수·매도 기록 추가 (수량·평단 자동 계산)
-      </button>
-    );
-  }
-
-  return (
-    <div className="rounded-lg border border-line bg-white/[0.02] p-3">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="text-xs font-bold">
-          매수·매도 기록 <span className="font-normal text-muted">· {trades.length}건 · 이동평균법</span>
-        </p>
-        {trades.length > 0 && (
-          <button className="text-xs text-accent hover:brightness-125" onClick={() => (open ? setOpen(false) : openForm())}>
-            {open ? "접기" : "+ 기록 추가"}
-          </button>
-        )}
-      </div>
-
-      {trades.length > 0 && (
-        <>
-          <div className="mb-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Field label="기록 전 보유 수량" decimal value={v.base?.quantity ?? 0} onChange={(x) => setBase("quantity", x)} />
-            <Field label={`기록 전 평단 (${unit})`} decimal value={v.base?.avgPrice ?? 0} onChange={(x) => setBase("avgPrice", x)} />
-          </div>
-          <div className="max-h-56 overflow-y-auto">
-            <table className="w-full text-xs">
-              <thead className="sticky top-0 bg-surface text-left text-muted">
-                <tr>
-                  <th className="py-1.5 font-medium">날짜</th>
-                  <th className="py-1.5 font-medium">구분</th>
-                  <th className="py-1.5 text-right font-medium">수량</th>
-                  <th className="py-1.5 text-right font-medium">단가</th>
-                  <th className="py-1.5 text-right font-medium">이후 보유</th>
-                  <th className="py-1.5 text-right font-medium">이후 평단</th>
-                  <th className="w-8" />
-                </tr>
-              </thead>
-              <tbody>
-                {ledger.rows.map(({ trade: t, quantity, avgPrice, oversold }) => (
-                  <tr key={t.id} className="border-t border-line">
-                    <td className="num py-1.5">{t.date}</td>
-                    <td className={`py-1.5 font-semibold ${t.side === "buy" ? "text-up" : "text-down"}`}>{t.side === "buy" ? "매수" : "매도"}</td>
-                    <td className="num py-1.5 text-right">
-                      {fmtQty(t.quantity)}
-                      {oversold && (
-                        <span className="ml-1 text-neon-amber" title="이 시점 보유 수량보다 많이 팔았어요">
-                          ⚠
-                        </span>
-                      )}
-                    </td>
-                    <td className="num py-1.5 text-right">{fmtPrice(t.price, v.market)}</td>
-                    <td className="num py-1.5 text-right">{fmtQty(quantity)}</td>
-                    <td className="num py-1.5 text-right">{fmtPrice(avgPrice, v.market)}</td>
-                    <td className="py-1.5 text-right">
-                      <button className="text-muted hover:text-danger" aria-label={`${t.date} 기록 삭제`} onClick={() => dropTrade(t.id)}>
-                        ✕
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {ledger.rows.some((r) => r.oversold) && (
-            <p className="mt-1 text-xs text-neon-amber">⚠ 보유 수량보다 많이 판 기록이 있어요. 날짜나 기록 전 보유 수량을 확인하세요.</p>
-          )}
-        </>
-      )}
-
-      {open && (
-        <div className="mt-2 grid grid-cols-2 items-end gap-2 sm:grid-cols-5">
-          <Field label="날짜" text type="date" value={form.date} onChange={(x) => setForm((f) => ({ ...f, date: x }))} />
-          <label className="block">
-            <span className="label">구분</span>
-            <select className="input mt-1" value={form.side} onChange={(e) => setForm((f) => ({ ...f, side: e.target.value as Trade["side"] }))}>
-              <option value="buy">매수</option>
-              <option value="sell">매도</option>
-            </select>
-          </label>
-          <Field label="수량" decimal value={form.quantity} onChange={(x) => setForm((f) => ({ ...f, quantity: x }))} />
-          <Field label={`단가 (${unit})`} decimal value={form.price} onChange={(x) => setForm((f) => ({ ...f, price: x }))} />
-          <div className="flex gap-2">
-            <button className="btn-primary flex-1 py-2 text-xs" onClick={add}>
-              추가
-            </button>
-            {trades.length === 0 && (
-              <button className="btn py-2 text-xs" onClick={() => setOpen(false)}>
-                취소
-              </button>
-            )}
-          </div>
-          {err && <p className="col-span-2 text-xs text-neon-amber sm:col-span-5">{err}</p>}
-          {trades.length === 0 && (
-            <p className="col-span-2 text-xs text-muted sm:col-span-5">
-              지금 수량 {fmtQty(v.quantity)} · 평단 {fmtPrice(v.avgPrice, v.market)}을 기록 전 보유분으로 두고, 이후 기록으로 수량·평단을 계산해요.
-            </p>
-          )}
-        </div>
-      )}
     </div>
   );
 }
