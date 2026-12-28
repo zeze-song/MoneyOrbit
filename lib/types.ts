@@ -2,6 +2,7 @@
 
 export type Installment = {
   id: string;
+  kind?: "deposit"; // 없으면 적금, "deposit"이면 예금 (목돈을 한 번에 넣고 월 납입 없음)
   name: string; // 예) 청년도약계좌
   bank: string;
   monthly: number; // 월 납입액

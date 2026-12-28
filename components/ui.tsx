@@ -65,7 +65,7 @@ export function Ring({ value, size = 76, stroke = 8, color = "var(--c-savings)",
           className="transition-[stroke-dasharray] duration-700"
         />
       </svg>
-      <div className="absolute inset-0 grid place-items-center text-center leading-tight">{children}</div>
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 text-center leading-none">{children}</div>
     </div>
   );
 }

@@ -26,6 +26,8 @@ export function monthsBetween(fromYm: string, toYm: string) {
 
 // ── 저축 ─────────────────────────────────────
 
+export const isDeposit = (i: Installment) => i.kind === "deposit";
+
 export function installmentStatus(i: Installment, today = new Date()) {
   const start = new Date(i.startDate).getTime();
   const end = new Date(i.maturityDate).getTime();
@@ -33,6 +35,8 @@ export function installmentStatus(i: Installment, today = new Date()) {
   const progress = Math.min(1, Math.max(0, (now - start) / (end - start)));
   const dDay = Math.ceil((end - now) / DAY);
   const totalMonths = Math.max(1, Math.round((end - start) / (DAY * 30.4375)));
+  // 예금: 원금 × (1 + 연이율 × 기간), 단리·세전
+  if (isDeposit(i)) return { progress, dDay, totalMonths, maturityEstimate: Math.round(i.balance * (1 + (i.rate / 100) * (totalMonths / 12))) };
   // 적금 단리 이자 근사: 월납입 × n(n+1)/2 × (연이율/12), 세전
   const principal = i.monthly * totalMonths;
   const interest = (i.monthly * totalMonths * (totalMonths + 1)) / 2 * (i.rate / 100 / 12);

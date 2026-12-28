@@ -18,8 +18,8 @@ const LEGACY_KEYS = ["life-portfolio.v1"];
 export const SEED = seed as Portfolio;
 // 데모 둘러보기에서 바꾼 내용은 이 탭에만 (탭을 닫으면 사라짐)
 // 데모 데이터 구성이 바뀌면 버전을 올려서, 예전 데모를 보던 탭도 새 데모 데이터로 시작
-const DEMO_KEY = "life-portfolio.demo.v2";
-const OLD_DEMO_KEYS = ["life-portfolio.demo"];
+const DEMO_KEY = "life-portfolio.demo.v3";
+const OLD_DEMO_KEYS = ["life-portfolio.demo", "life-portfolio.demo.v2"];
 
 const SAVE_DELAY = 1500;
 const RETRY_EVERY = 30_000;

@@ -49,6 +49,17 @@ export function demoPortfolio(now = new Date()): Portfolio {
           startDate: ymd(shift(now, -8, 25)),
           maturityDate: ymd(shift(now, 4, 25)),
         },
+        {
+          id: "demo-dep-1",
+          kind: "deposit",
+          name: "정기예금",
+          bank: "신한은행",
+          monthly: 0,
+          balance: 5_000_000,
+          rate: 3.2,
+          startDate: ymd(shift(now, -5, 3)),
+          maturityDate: ymd(shift(now, 7, 3)),
+        },
       ],
       emergency: { name: "비상금 통장", balance: 8_000_000, rate: 2.5, targetMonths: 6 },
       subscription: {

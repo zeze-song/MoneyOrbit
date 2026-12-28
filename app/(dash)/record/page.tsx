@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { usePortfolio } from "@/lib/store";
-import { ACCOUNT_TYPES, applyTrades, freshAutoPay, tradeLedger } from "@/lib/calc";
+import { ACCOUNT_TYPES, applyTrades, tradeLedger } from "@/lib/calc";
 import { Card } from "@/components/ui";
 import { Field, Row, uid } from "@/components/fields";
-import type { AccountType, AutoPay, Holding, Installment, InvestAccount, Portfolio, Trade } from "@/lib/types";
+import type { AccountType, Holding, InvestAccount, Portfolio, Trade } from "@/lib/types";
+import { SavingsEditor } from "@/components/SavingsEditor";
+import { ExpensesEditor } from "@/components/ExpensesEditor";
 import { AccountBadge } from "@/components/AccountBadge";
 import { applyQuotes, fetchQuotes, guessAssetClass, type SymbolHit } from "@/lib/quotes";
 import { SymbolSearch } from "@/components/SymbolSearch";
@@ -16,13 +18,15 @@ import { PriceFreshness } from "@/components/PriceFreshness";
 // 한 번에 한 영역만 보여주는 탭. 입력 탭은 각자 저장 버튼으로 그 영역만 저장
 const TABS = [
   { id: "profile", label: "기본 정보", desc: "소득 · 생활비" },
-  { id: "savings", label: "저축", desc: "적금 · 비상금 · 청약" },
+  { id: "expenses", label: "월 고정지출", desc: "월세 · 통신 · 구독" },
+  { id: "savings", label: "저축", desc: "예금 · 적금 · 청약" },
   { id: "investing", label: "투자", desc: "계좌 · 종목 · 매매" },
   { id: "home", label: "내 집 마련", desc: "목표 · 시드" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
-type SectionKey = TabId;
-const SECTIONS: SectionKey[] = TABS.map((t) => t.id);
+// 저축·월 고정지출은 표 + 수정 패널에서 바로 저장, 나머지는 저장 버튼으로
+type SectionKey = Exclude<TabId, "savings" | "expenses">;
+const SECTIONS: SectionKey[] = ["profile", "investing", "home"];
 const isSection = (t: TabId): t is SectionKey => (SECTIONS as string[]).includes(t);
 // 예전 링크 호환: /record?tab=history · /record#data 등은 따로 떨어진 화면으로
 const MOVED: Record<string, string> = { history: "/history", data: "/data", goals: "/goals" };
@@ -36,6 +40,13 @@ export default function RecordPage() {
   const tabParam = params.get("tab");
   const tab: TabId = TABS.some((t) => t.id === tabParam) ? (tabParam as TabId) : "profile";
   const goTab = (id: TabId) => router.replace(`/record?tab=${id}`, { scroll: false });
+  // 좁은 화면에서 고른 탭이 가로 스크롤 밖에 있으면 보이게
+  const tabNav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = tabNav.current;
+    const el = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav && el) nav.scrollTo({ left: el.offsetLeft - (nav.clientWidth - el.offsetWidth) / 2, behavior: "smooth" });
+  }, [tab]);
   useEffect(() => {
     const h = location.hash.slice(1);
     const moved = MOVED[tabParam ?? ""] ?? (!tabParam ? MOVED[h] : undefined);
@@ -173,7 +184,7 @@ export default function RecordPage() {
   return (
     <div className="space-y-4">
       {/* 탭 */}
-      <nav className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="입력 영역">
+      <nav ref={tabNav} className="no-scrollbar relative -mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="입력 영역">
         {TABS.map((t) => {
           const active = t.id === tab;
           const unsaved = isSection(t.id) && dirtySections.includes(t.id);
@@ -233,73 +244,9 @@ export default function RecordPage() {
       </Card>
       )}
 
-      {tab === "savings" && (
-      <Card
-        title="저축"
-        action={
-          <button
-            className="btn"
-            onClick={() =>
-              patch((d) => {
-                const today = new Date().toISOString().slice(0, 10);
-                d.savings.installments.push({ id: uid("ins"), name: "새 적금", bank: "", monthly: 0, balance: 0, rate: 3, startDate: today, maturityDate: today });
-                return d;
-              })
-            }
-          >
-            + 적금 추가
-          </button>
-        }
-      >
-        <div className="space-y-3">
-          {draft.savings.installments.map((it, idx) => (
-            <Row key={it.id} onRemove={() => patch((d) => ((d.savings.installments = d.savings.installments.filter((x) => x.id !== it.id)), d))}>
-              <InstallmentFields
-                value={it}
-                onChange={(next) =>
-                  patch((d) => {
-                    d.savings.installments[idx] = next;
-                    return d;
-                  })
-                }
-              />
-            </Row>
-          ))}
+      {tab === "savings" && <SavingsEditor />}
 
-          <Row title="비상금">
-            <div className="grid gap-3 sm:grid-cols-4">
-              <Field label="통장 이름" text value={draft.savings.emergency.name} onChange={(v) => patch((d) => ((d.savings.emergency.name = v), d))} />
-              <Field label="잔액" value={draft.savings.emergency.balance} onChange={(v) => patch((d) => ((d.savings.emergency.balance = v), d))} />
-              <Field label="금리 %" value={draft.savings.emergency.rate} decimal onChange={(v) => patch((d) => ((d.savings.emergency.rate = v), d))} />
-              <Field label="목표 (개월치)" value={draft.savings.emergency.targetMonths} onChange={(v) => patch((d) => ((d.savings.emergency.targetMonths = v), d))} />
-            </div>
-          </Row>
-
-          <Row title="주택청약">
-            <div className="grid gap-3 sm:grid-cols-4">
-              <Field
-                label="잔액"
-                value={draft.savings.subscription.balance}
-                onChange={(v) => patch((d) => ((d.savings.subscription = touchAutoPay({ ...d.savings.subscription, balance: v })), d))}
-              />
-              <Field
-                label="납입 회차"
-                value={draft.savings.subscription.paidCount}
-                onChange={(v) => patch((d) => ((d.savings.subscription = touchAutoPay({ ...d.savings.subscription, paidCount: v })), d))}
-              />
-              <Field label="월 납입" value={draft.savings.subscription.monthly} onChange={(v) => patch((d) => ((d.savings.subscription.monthly = v), d))} />
-              <Field label="가입일" text type="date" value={draft.savings.subscription.startDate} onChange={(v) => patch((d) => ((d.savings.subscription.startDate = v), d))} />
-            </div>
-            <AutoPayControl
-              value={draft.savings.subscription.autoPay}
-              startDate={draft.savings.subscription.startDate}
-              effect="잔액 +월 납입 · 회차 +1"
-              onChange={(a) => patch((d) => ((d.savings.subscription.autoPay = a), d))}
-            />
-          </Row>
-        </div>
-      </Card>
-      )}
+      {tab === "expenses" && <ExpensesEditor />}
 
       {tab === "investing" && (
       <Card
@@ -449,7 +396,7 @@ export default function RecordPage() {
         <fieldset className="mt-4">
           <legend className="label mb-2">주거 시드로 셀 계좌</legend>
           <div className="flex flex-wrap gap-2">
-            {[...draft.savings.installments.map((i) => ({ id: i.id, name: i.name })), { id: "housing-sub", name: draft.savings.subscription.name }].map((a) => {
+            {[...portfolio.savings.installments.map((i) => ({ id: i.id, name: i.name })), { id: "housing-sub", name: portfolio.savings.subscription.name }].map((a) => {
               const on = draft.home.seedAccountIds.includes(a.id);
               return (
                 <label key={a.id} className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-sm ${on ? "border-fg/40 bg-surface-2" : "border-line"}`}>
@@ -477,63 +424,6 @@ export default function RecordPage() {
 }
 
 // ── 입력 부품 ───────────────────────────────
-
-function InstallmentFields({ value: v, onChange }: { value: Installment; onChange: (v: Installment) => void }) {
-  const set = <K extends keyof Installment>(k: K, x: Installment[K]) => onChange(k === "balance" ? touchAutoPay({ ...v, [k]: x }) : { ...v, [k]: x });
-  return (
-    <>
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <Field label="상품명" text value={v.name} onChange={(x) => set("name", x)} />
-      <Field label="은행" text value={v.bank} onChange={(x) => set("bank", x)} />
-      <Field label="현재 잔액" value={v.balance} onChange={(x) => set("balance", x)} />
-      <Field label="월 납입" value={v.monthly} onChange={(x) => set("monthly", x)} />
-      <Field label="금리 %" decimal value={v.rate} onChange={(x) => set("rate", x)} />
-      <Field label="가입일" text type="date" value={v.startDate} onChange={(x) => set("startDate", x)} />
-      <Field label="만기일" text type="date" value={v.maturityDate} onChange={(x) => set("maturityDate", x)} />
-    </div>
-    <AutoPayControl value={v.autoPay} startDate={v.startDate} effect="잔액 +월 납입 (만기일까지)" onChange={(a) => onChange({ ...v, autoPay: a })} />
-    </>
-  );
-}
-
-/** 잔액·회차를 직접 고치면 "지금 값이 오늘 기준"이 되도록 자동 납입 기준일을 오늘로 */
-function touchAutoPay<T extends { autoPay?: AutoPay }>(x: T): T {
-  return x.autoPay ? { ...x, autoPay: freshAutoPay(x.autoPay.day) } : x;
-}
-
-const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
-
-/** 매월 납입일이 지나면 잔액(·회차)을 자동으로 올리는 설정 */
-function AutoPayControl({ value, startDate, effect, onChange }: { value?: AutoPay; startDate: string; effect: string; onChange: (a: AutoPay | undefined) => void }) {
-  const fromStart = Number(startDate?.slice(8, 10));
-  const defaultDay = fromStart >= 1 && fromStart <= 31 ? fromStart : new Date().getDate();
-  return (
-    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-line bg-white/[0.02] px-3 py-2 text-xs">
-      <label className="flex cursor-pointer items-center gap-2 font-semibold">
-        <input type="checkbox" className="accent-[var(--accent)]" checked={!!value} onChange={(e) => onChange(e.target.checked ? freshAutoPay(defaultDay) : undefined)} />
-        매월 자동 납입
-      </label>
-      {value ? (
-        <>
-          <label className="flex items-center gap-1.5 text-fg-2">
-            매월
-            <select className="input w-auto px-2 py-1 text-xs" value={value.day} onChange={(e) => onChange(freshAutoPay(Number(e.target.value)))}>
-              {DAYS.map((d) => (
-                <option key={d} value={d}>
-                  {d}일
-                </option>
-              ))}
-            </select>
-            에 {effect}
-          </label>
-          <span className="text-muted">· {value.asOf} 기준 값에서 이어서 계산 (29~31일은 짧은 달엔 말일)</span>
-        </>
-      ) : (
-        <span className="text-muted">켜면 납입일이 지날 때마다 {effect}. 이자는 은행 앱 잔액으로 가끔 맞춰 주세요.</span>
-      )}
-    </div>
-  );
-}
 
 function HoldingFields({ value: v, accounts, onChange }: { value: Holding; accounts: InvestAccount[]; onChange: (v: Holding) => void }) {
   const set = <K extends keyof Holding>(k: K, x: Holding[K]) => onChange(applyTrades({ ...v, [k]: x }));

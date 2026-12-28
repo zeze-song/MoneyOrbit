@@ -10,7 +10,7 @@ import { Dropdown } from "./Dropdown";
 import { buildAlerts, goalCount } from "@/lib/calc";
 import { PAGE_ACTIONS_ID } from "./PageActions";
 import { SpaceBackdrop } from "./SpaceBackdrop";
-import { IconBell, IconCalendar, IconChart, IconDashboard, IconDots, IconDownload, IconEdit, IconHouse, IconLogout, IconPiggy, IconReceipt, IconTarget } from "./icons";
+import { IconBell, IconCalendar, IconChart, IconDashboard, IconDots, IconDownload, IconEdit, IconHouse, IconLogout, IconPiggy, IconTarget } from "./icons";
 
 type NavItem = { href: string; label: string; icon: React.ReactNode; group: "MAIN" | "DATA" | "MY PAGE" };
 
@@ -20,7 +20,6 @@ export const NAV: NavItem[] = [
   { href: "/investing", label: "투자", icon: <IconChart />, group: "MAIN" },
   { href: "/home", label: "내 집 마련", icon: <IconHouse />, group: "MAIN" },
   { href: "/goals", label: "목표", icon: <IconTarget />, group: "MAIN" },
-  { href: "/expenses", label: "월 고정지출", icon: <IconReceipt />, group: "MAIN" },
   { href: "/record", label: "내 정보 입력", icon: <IconEdit />, group: "DATA" },
   { href: "/history", label: "월별 기록", icon: <IconCalendar />, group: "DATA" },
   { href: "/data", label: "데이터 관리", icon: <IconDownload />, group: "DATA" },
@@ -54,7 +53,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const current = NAV.find((n) => n.href === pathname) ?? NAV[0];
   const { portfolio } = usePortfolio();
   const goals = goalCount(portfolio);
-  // 화면 제목: 대시보드·목표·고정지출은 문장으로
+  // 화면 제목: 대시보드·목표는 문장으로
   const pageTitle =
     pathname === "/"
       ? `${new Date().getMonth() + 1}월, 내 돈은 어디쯤 왔을까요?`
@@ -62,9 +61,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         ? goals
           ? `${goals}개의 목표로 가는 중이에요`
           : "내 목표"
-        : pathname === "/expenses"
-          ? "매달 나가는 돈"
-          : current.label;
+        : current.label;
 
   return (
     <>
