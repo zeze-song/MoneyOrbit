@@ -7,7 +7,7 @@ import { GOAL_METRIC_LABEL, MAX_GOALS, goalCount, goalTrack, homeTrack } from "@
 import { Field, uid } from "@/components/fields";
 import { GoalCard } from "@/components/Orbit";
 import { PageActions } from "@/components/PageActions";
-import { toastUndo } from "@/components/Toast";
+import { toast, toastUndo, useFlash } from "@/components/Toast";
 import { PricesLoading, Skeleton } from "@/components/Loading";
 import { AutoSaveNote, Sheet } from "@/components/Sheet";
 import type { Goal, GoalMetric } from "@/lib/types";
@@ -31,15 +31,32 @@ export default function GoalsPage() {
       setNotice(true);
       return;
     }
-    const g: Goal = { id: uid("goal"), title: "", metric: "total", target: 0, current: 0, due: "" };
+    setEditing(null);
+    setAdding({ id: uid("goal"), title: "", metric: "total", target: 0, current: 0, due: "" });
+  };
+  // 추가는 따로 적어 두었다가, 이름과 목표 금액을 넣고 "추가"를 눌러야 목록에 들어감 (빈 목표가 남지 않게)
+  const [adding, setAdding] = useState<Goal | null>(null);
+  const [flash, setFlash] = useFlash();
+  const canAdd = !!adding && adding.title.trim() !== "" && adding.target > 0;
+  const commitAdd = () => {
+    if (!adding || !canAdd) return;
+    const g = { ...adding, title: adding.title.trim() };
     setGoals((gs) => [...gs, g]);
-    setEditing(g.id);
+    setAdding(null);
+    setFlash(g.id);
+    toast(`'${g.title}' 목표를 추가했어요`);
   };
   const home = homeTrack(p);
   const current = goals.find((g) => g.id === editing);
 
   const editBtn = (onClick: () => void) => (
-    <button className="shrink-0 text-sm font-bold text-accent hover:brightness-125" onClick={onClick}>
+    <button
+      className="shrink-0 text-sm font-bold text-accent hover:brightness-125"
+      onClick={() => {
+        setAdding(null);
+        onClick();
+      }}
+    >
       수정
     </button>
   );
@@ -97,7 +114,9 @@ export default function GoalsPage() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {goals.slice(0, 1).map((g) => (
-            <GoalCard key={g.id} title={g.title || "이름 없는 목표"} basis={BASIS[g.metric]} kind={g.metric} t={goalTrack(g, p, fx.rate)} action={editBtn(() => setEditing(g.id))} />
+            <div key={g.id} data-row={g.id} className={`rounded-2xl transition-shadow duration-700 ${g.id === flash ? "ring-2 ring-accent/70" : ""}`}>
+              <GoalCard title={g.title || "이름 없는 목표"} basis={BASIS[g.metric]} kind={g.metric} t={goalTrack(g, p, fx.rate)} action={editBtn(() => setEditing(g.id))} />
+            </div>
           ))}
           {home && (
             <GoalCard
@@ -113,30 +132,40 @@ export default function GoalsPage() {
             />
           )}
           {goals.slice(1).map((g) => (
-            <GoalCard key={g.id} title={g.title || "이름 없는 목표"} basis={BASIS[g.metric]} kind={g.metric} t={goalTrack(g, p, fx.rate)} action={editBtn(() => setEditing(g.id))} />
+            <div key={g.id} data-row={g.id} className={`rounded-2xl transition-shadow duration-700 ${g.id === flash ? "ring-2 ring-accent/70" : ""}`}>
+              <GoalCard title={g.title || "이름 없는 목표"} basis={BASIS[g.metric]} kind={g.metric} t={goalTrack(g, p, fx.rate)} action={editBtn(() => setEditing(g.id))} />
+            </div>
           ))}
         </div>
+      )}
+
+      {adding && (
+        <Sheet title="목표 추가" onClose={() => setAdding(null)}>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              commitAdd();
+            }}
+          >
+            <GoalFields value={adding} onChange={(patch) => setAdding((a) => a && { ...a, ...patch })} autoFocus />
+            <p className="text-sm text-fg-2">이름과 목표 금액을 넣으면 추가할 수 있어요.</p>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button type="button" className="btn" onClick={() => setAdding(null)}>
+                취소
+              </button>
+              <button type="submit" className="btn-primary disabled:opacity-40" disabled={!canAdd}>
+                추가
+              </button>
+            </div>
+          </form>
+        </Sheet>
       )}
 
       {current && (
         <Sheet title="목표 수정" onClose={() => setEditing(null)}>
           <div className="space-y-4">
-            <Field label="목표 이름" value={current.title} text onChange={(v) => edit(current.id, { title: v })} />
-            <label className="block">
-              <span className="label">기준</span>
-              <select className="input mt-1" value={current.metric} onChange={(e) => edit(current.id, { metric: e.target.value as GoalMetric })}>
-                {GOAL_METRICS.map((m) => (
-                  <option key={m} value={m}>
-                    {m === "custom" ? "직접 입력" : `${GOAL_METRIC_LABEL[m]} (자동)`}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="목표 금액 (원)" value={current.target} placeholder="예: 100,000,000" onChange={(v) => edit(current.id, { target: v })} />
-              <Field label="목표 월" value={current.due} text type="month" onChange={(v) => edit(current.id, { due: v })} />
-            </div>
-            {current.metric === "custom" && <Field label="지금 모은 금액 (원)" value={current.current} onChange={(v) => edit(current.id, { current: v })} />}
+            <GoalFields value={current} onChange={(patch) => edit(current.id, patch)} />
             <AutoSaveNote />
             <div className="flex items-center justify-between gap-3 pt-1">
               <button
@@ -160,6 +189,30 @@ export default function GoalsPage() {
           </div>
         </Sheet>
       )}
+    </>
+  );
+}
+
+/** 목표 입력 칸: 이름 · 기준 · 목표 금액 · 목표 월 (· 직접 입력이면 지금 모은 금액) */
+function GoalFields({ value: v, onChange, autoFocus }: { value: Goal; onChange: (patch: Partial<Goal>) => void; autoFocus?: boolean }) {
+  return (
+    <>
+      <Field label="목표 이름" value={v.title} text autoFocus={autoFocus} placeholder="예: 총자산 1억, 여행 자금" onChange={(x) => onChange({ title: x })} />
+      <label className="block">
+        <span className="label">기준</span>
+        <select className="input mt-1" value={v.metric} onChange={(e) => onChange({ metric: e.target.value as GoalMetric })}>
+          {GOAL_METRICS.map((m) => (
+            <option key={m} value={m}>
+              {m === "custom" ? "직접 입력" : `${GOAL_METRIC_LABEL[m]} (자동)`}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="목표 금액 (원)" value={v.target} placeholder="예: 100,000,000" onChange={(x) => onChange({ target: x })} />
+        <Field label="목표 월" value={v.due} text type="month" onChange={(x) => onChange({ due: x })} />
+      </div>
+      {v.metric === "custom" && <Field label="지금 모은 금액 (원)" value={v.current} placeholder="예: 1,000,000" onChange={(x) => onChange({ current: x })} />}
     </>
   );
 }
